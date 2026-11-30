@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
-import { MIGRATION, loadProblem } from './kpiLoad';
-import { NO_END, computeRebooking, type CustomerVisit } from './rebookingKpi';
+import { MIGRATION, fetchAllChecked, loadProblem } from './kpiLoad';
+import { NO_END, computeRebooking } from './rebookingKpi';
+import type { ReportVisit } from './reportKpi';
 import { summariseFeedback, type Roles } from './colleagueKpi';
 import type { FeedbackRelation } from './colleagueFeedback';
 import type { PersonRebooking } from './useRebookingKpi';
@@ -35,6 +36,20 @@ export function useMyEmployeeId(): string | null | undefined {
 type Failure = { code?: string; message?: string } | null;
 
 /**
+ * Every visit, to anyone and with no end, by the guests the signed-in person served from `from` to `servedTo`. This is how
+ * an employee reads bookings: the table holds the guests' phone numbers, so they cannot read it. Their own visits bring the
+ * row's id and the guest's name; someone else's only needs to be "not mine": it counts as a return, whoever performed it.
+ */
+export async function fetchMyVisits(employeeId: string, from: string, servedTo: string): Promise<{ visits: ReportVisit[]; error: string }> {
+  const got = await fetchAllChecked<ReportVisit & { mine: boolean }>(
+    (a, b) => supabase.rpc('my_customer_visits', { p_from: from, p_served_to: servedTo, p_to: NO_END }).range(a, b),
+    'the services data',
+    MIGRATION.mine
+  );
+  return { visits: got.rows.map(v => ({ ...v, employee_id: v.mine ? employeeId : 'someone-else' })), error: got.error };
+}
+
+/**
  * The signed-in person's rebooking for the month `cur` and the month `prev` before it: of the customers they served, how many
  * came back to anyone on a later day, with no time limit. The visits come from my_customer_visits(), which gives the visits of the customers
  * this person served, with whether each was theirs (never who did the others), and the same counting rule as the admin's page.
@@ -47,18 +62,12 @@ export function useMyRebooking(employeeId: string | null | undefined, cur: Month
   useEffect(() => {
     if (!on || !employeeId) return;
     let live = true;
-    supabase.rpc('my_customer_visits', { p_from: prev.start, p_served_to: cur.end, p_to: NO_END }).then(({ data, error }) => {
+    fetchMyVisits(employeeId, prev.start, cur.end).then(({ visits, error }) => {
       if (!live) return;
       if (error) {
-        setDone({ key, value: { current: null, previous: null, reason: null, error: loadProblem('the services data', error as Failure, MIGRATION.mine) } });
+        setDone({ key, value: { current: null, previous: null, reason: null, error } });
         return;
       }
-      // Someone else's visit only needs to be "not mine": it counts as a return, whoever performed it.
-      const visits: CustomerVisit[] = ((data as { customer_key: string; performed_on: string; mine: boolean }[] | null) ?? []).map(v => ({
-        employee_id: v.mine ? employeeId : 'someone-else',
-        customer_key: v.customer_key,
-        performed_on: v.performed_on,
-      }));
       setDone({
         key,
         value: {

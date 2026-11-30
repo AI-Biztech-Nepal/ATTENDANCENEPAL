@@ -16,7 +16,7 @@ export type GuestState = 'back' | 'not_yet';
 export type ReportVisit = CustomerVisit & { id?: string; customer_name?: string | null };
 
 export type GuestLine = {
-  /** The key the import made from the guest's phone number or name (or an older import's scrambled code). */
+  /** Tells one guest from another: the import's key for an admin, a stand-in for an employee. Never shown. */
   key: string;
   /** The guest's name from the bookings file, or null when the file had none (older imports). */
   name: string | null;
