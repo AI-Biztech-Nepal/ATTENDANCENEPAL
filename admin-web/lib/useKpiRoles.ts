@@ -1,0 +1,94 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from './supabase';
+import { isMissingTable, loadProblem } from './kpiLoad';
+import { PLAN_COLUMNS, ROLES_MIGRATION, ROLE_COLUMNS, type KpiPlan, type KpiRole, type Person, type PlanItem } from './kpiRoles';
+
+async function readIsAdmin(): Promise<boolean> {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return false;
+  const me = await supabase.from('profiles').select('role').eq('id', data.user.id).single();
+  return me.data?.role === 'admin';
+}
+
+/** Whether the person signed in is an admin (false until known): only an admin sees the way into the role setup. */
+export function useIsAdmin() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    let live = true;
+    readIsAdmin().then(is => live && setAdmin(is));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return admin;
+}
+
+export type RoleSetup = { isAdmin: boolean; roles: KpiRole[]; plans: KpiPlan[]; people: Person[]; error: string };
+
+/** What the "Roles and targets" pages show: the roles, their plans, the staff with their job titles, and whether the
+ * person signed in may change any of it. Null while first being read; `reload` keeps the old rows until the new ones come. */
+export function useKpiRoles() {
+  const [data, setData] = useState<RoleSetup | null>(null);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const [roles, plans, staff, isAdmin] = await Promise.all([
+        supabase.from('kpi_roles').select(ROLE_COLUMNS).order('name'),
+        supabase.from('kpi_role_plans').select(PLAN_COLUMNS),
+        supabase.from('employees').select('id, name, designation, status').order('name'),
+        readIsAdmin(),
+      ]);
+      const failed = roles.error ?? plans.error;
+      if (!live) return;
+      setData({
+        isAdmin,
+        roles: (roles.data as KpiRole[] | null) ?? [],
+        plans: (plans.data as KpiPlan[] | null) ?? [],
+        people: (staff.data as Person[] | null) ?? [],
+        error: failed ? loadProblem('the list of roles', failed, ROLES_MIGRATION) : staff.error ? loadProblem('the list of employees', staff.error) : '',
+      });
+    })();
+    return () => {
+      live = false;
+    };
+  }, [version]);
+
+  const reload = useCallback(() => setVersion(v => v + 1), []);
+  return { data, reload };
+}
+
+export type PersonTargets = { loaded: boolean; roleId: string; roleName: string; items: PlanItem[]; error: string };
+
+const NONE = { roleId: '', roleName: '', items: [] as PlanItem[], error: '' };
+
+/**
+ * The KPIs and targets of one person's role in force on `on` (the month's last day). No items means there is nothing to
+ * narrow the page to: no role plan, or a database without the roles yet (every KPI then shows, as before).
+ */
+export function useKpiTargets(employeeId: string, on: string): PersonTargets {
+  const key = `${employeeId}|${on}`;
+  const [done, setDone] = useState<{ key: string; value: Omit<PersonTargets, 'loaded'> } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    supabase.rpc('kpi_targets_for', { p_employee: employeeId, p_on: on }).then(({ data, error }) => {
+      if (!live) return;
+      const row = (data as { role_id: string; role_name: string; items: PlanItem[] }[] | null)?.[0];
+      const value = error
+        ? { ...NONE, error: isMissingTable(error) ? '' : loadProblem('the targets', error, ROLES_MIGRATION) }
+        : row
+          ? { roleId: row.role_id, roleName: row.role_name, items: row.items, error: '' }
+          : NONE;
+      setDone({ key: `${employeeId}|${on}`, value });
+    });
+    return () => {
+      live = false;
+    };
+  }, [employeeId, on]);
+
+  return done?.key === key ? { loaded: true, ...done.value } : { loaded: false, ...NONE };
+}

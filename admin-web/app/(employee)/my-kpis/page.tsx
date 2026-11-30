@@ -6,6 +6,8 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan, visibleGroups, type KpiGroupId } from '@/lib/kpi';
 import { isKpiOn, kpiLabel, type KpiId } from '@/lib/kpiSettings';
+import { settingsForRole } from '@/lib/kpiRoles';
+import { onlyOn, ownColumnId } from '@/lib/ownKpi';
 import { problemsOf } from '@/lib/kpiLoad';
 import { COLLEAGUE_KPIS } from '@/lib/colleagueKpi';
 import { weekBars } from '@/lib/serviceKpi';
@@ -17,10 +19,11 @@ import { usePersonOwn } from '@/lib/useOwnKpiValues';
 import { usePersonTasks } from '@/lib/useTaskKpi';
 import { usePersonFeedback } from '@/lib/useFeedbackKpi';
 import { useMyColleagues, useMyEmployeeId, useMyRebooking } from '@/lib/useMyKpi';
+import { useKpiTargets } from '@/lib/useKpiRoles';
 import { PageBody } from '@/components/employee/parts';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
-import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
+import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
 import KpiReportDialog from '@/components/kpi/KpiReports';
 import type { ReportKind } from '@/lib/reportKpi';
 
@@ -73,10 +76,15 @@ function MyKpis({ employeeId }: { employeeId: string }) {
   const bars = useMemo(() => weekBars(serviceData.dates, start, end, start > today ? addDays(end, 1) : today, system), [serviceData.dates, start, end, today, system]);
 
   // Which KPIs this company uses, what it calls them and the rules (set by the admin in KPIs > Settings), and the KPIs it added itself.
-  const { settings, loaded } = useKpiSettings();
+  const { settings: company, loaded } = useKpiSettings();
   const ownKpis = useOwnKpis();
-  const groups = useMemo(() => visibleGroups(settings, ownKpis.kpis), [settings, ownKpis.kpis]);
-  const ownIds = useMemo(() => ownKpis.inUse.map(k => k.id), [ownKpis.inUse]);
+  // The KPIs and targets of this person's role. With none, every KPI shows, as before.
+  const targets = useKpiTargets(employeeId, end);
+  const plan = useMemo(() => (targets.items.length ? new Map(targets.items.map(i => [i.kpi, i])) : null), [targets.items]);
+  const settings = useMemo(() => settingsForRole(company, plan ? new Set(plan.keys()) : null), [company, plan]);
+  const own = useMemo(() => onlyOn(ownKpis.kpis).filter(k => !plan || plan.has(ownColumnId(k.id))), [ownKpis.kpis, plan]);
+  const groups = useMemo(() => visibleGroups(settings, own), [settings, own]);
+  const ownIds = useMemo(() => own.map(k => k.id), [own]);
   const group = (id: KpiGroupId) => groups.find(g => g.id === id);
   const on = (id: KpiId) => isKpiOn(id, settings);
   const attendance = group('attendance');
@@ -112,9 +120,13 @@ function MyKpis({ employeeId }: { employeeId: string }) {
 
 
         {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-        <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error)} />
+        <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error)} />
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {/* Waits for the role, so that cards it leaves out do not flash up first. */}
+        {!targets.loaded && <p className="m-0 text-sm text-slate-600">Loading…</p>}
+        {targets.loaded && groups.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
+        <TargetsProvider value={plan}>
+        <div className={targets.loaded ? 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4' : 'hidden'}>
           {attendance && (
             <AttendanceCard
               className="md:col-span-2"
@@ -184,9 +196,10 @@ function MyKpis({ employeeId }: { employeeId: string }) {
             <ColleagueCard className="md:col-span-2 xl:col-span-4" group={colleagues} settings={settings} data={colleagueData} previousName={previousName} notStarted={start > today} />
           )}
           {ownGroup &&
-            ownKpis.inUse.map(k => (
+            own.map(k => (
               <OwnKpiCard
                 key={k.id}
+                kpiId={ownColumnId(k.id)}
                 eyebrow={ownGroup.title}
                 name={k.name}
                 data={{ loading: ownData.loading, current: ownData.byKpi.get(k.id)?.current ?? null, previous: ownData.byKpi.get(k.id)?.previous ?? null, error: ownData.error }}
@@ -196,6 +209,7 @@ function MyKpis({ employeeId }: { employeeId: string }) {
               />
             ))}
         </div>
+        </TargetsProvider>
       </div>
 
       {report && (

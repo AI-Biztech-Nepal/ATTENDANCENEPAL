@@ -9,11 +9,13 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * close button, Escape, or a click on the dimmed page; focus moves into it when it opens, stays inside while it is open (Tab
  * wraps) and goes back to the card that opened it. On a phone it rises from the bottom like a sheet.
  */
-export default function ReportDialog({ eyebrow, title, subtitle, onClose, children }: {
+export default function ReportDialog({ eyebrow, title, subtitle, onClose, closeLabel = 'Close the report', children }: {
   eyebrow: string;
   title: string;
   subtitle?: string;
   onClose: () => void;
+  /** What the close button is called, for the pop-ups that are not a report. */
+  closeLabel?: string;
   children: React.ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -70,7 +72,7 @@ export default function ReportDialog({ eyebrow, title, subtitle, onClose, childr
             type="button"
             data-close
             onClick={onClose}
-            aria-label="Close the report"
+            aria-label={closeLabel}
             className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           >
             <svg viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" aria-hidden="true">

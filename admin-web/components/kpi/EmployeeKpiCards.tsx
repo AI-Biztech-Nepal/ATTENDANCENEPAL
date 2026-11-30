@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
+import { STANDING_TEXT, kindOf, standing, targetText, type PlanItem, type Standing } from '@/lib/kpiRoles';
 import { attendanceRates, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
 import { compare, compareServices, lowerFirst, type Change } from '@/lib/compareKpi';
 import { isKpiOn, type KpiId, type KpiSettings } from '@/lib/kpiSettings';
@@ -41,6 +42,51 @@ export type CardMode = {
 const CardModeContext = createContext<CardMode>({ mine: false, feedbackHref: null });
 export const CardModeProvider = CardModeContext.Provider;
 const useCardMode = () => useContext(CardModeContext);
+
+/** The targets of the person's role, by KPI (lib/kpiRoles). Without them the cards say nothing about targets. */
+const TargetsContext = createContext<Map<string, PlanItem> | null>(null);
+export const TargetsProvider = TargetsContext.Provider;
+
+const STANDING_STYLE: Record<Standing, string> = {
+  met: 'bg-emerald-50 text-emerald-800',
+  below: 'bg-warning-bg text-warning-text',
+  above: 'bg-warning-bg text-warning-text',
+  progress: 'bg-slate-100 text-slate-700',
+  nodata: 'bg-slate-100 text-slate-700',
+};
+
+/** Under a card's number: its monthly target and how the month stands against it. `unknown` shows the target alone (still
+ * loading, unreadable, or a month not begun). `compact` is for a row inside a card. */
+function TargetLine({ kpi, value, unknown = false, running = false, detail = '', compact = false }: {
+  kpi: string;
+  value: number | null;
+  unknown?: boolean;
+  /** A total still growing: short of "at least" it is in progress, not below. */
+  running?: boolean;
+  /** The figure the target is set on, when the card does not already show it. */
+  detail?: string;
+  compact?: boolean;
+}) {
+  const item = useContext(TargetsContext)?.get(kpi);
+  if (!item) return null;
+  const box = compact ? 'mt-1 gap-x-2 gap-y-1' : 'mt-3 justify-between gap-2 border-t border-slate-200 pt-3';
+  if (item.target == null) return compact ? null : <div className={`flex ${box} text-[12.5px] text-slate-600`}>No target</div>;
+  const state = unknown ? null : standing(value, item.target, !!item.at_most, running);
+  return (
+    <div className={`flex flex-wrap items-center ${box}`}>
+      <span className="text-[12.5px] font-bold text-ink">
+        {targetText(kindOf(kpi), item.target, !!item.at_most)}
+        {detail && <span className="block font-normal text-slate-600">{detail}</span>}
+      </span>
+      {state && (
+        <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-extrabold ${STANDING_STYLE[state]}`}>
+          {state !== 'progress' && state !== 'nodata' && <span aria-hidden="true">{state === 'met' ? '✓ ' : '! '}</span>}
+          {STANDING_TEXT[state]}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** A small outlined link under a card, with an arrow ("See your forms") or a plus ("Type in a form"). */
 function CardLink({ href, children, plus = false }: { href: string; children: React.ReactNode; plus?: boolean }) {
@@ -153,9 +199,11 @@ function Message({ title, text }: { title: string; text?: string }) {
 /** A KPI the company added itself: the number typed in for this person for the month, as it was typed in, with a plain
  * comparison against last month's. There is nothing to chart: it is one number, so it is shown as one. Without a number
  * the card says so and offers to type it in. */
-export function OwnKpiCard({ eyebrow, name, data, monthName, previousName, notStarted, typeInHref, className = '' }: {
+export function OwnKpiCard({ eyebrow, name, kpiId, data, monthName, previousName, notStarted, typeInHref, className = '' }: {
   eyebrow: string;
   name: string;
+  /** "own:<id>", to find its target. */
+  kpiId?: string;
   data: { loading: boolean; current: number | null; previous: number | null; error: string };
   /** The month on screen without its year ("November", "Mangsir"). */
   monthName: string;
@@ -194,6 +242,7 @@ export function OwnKpiCard({ eyebrow, name, data, monthName, previousName, notSt
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer}>
       {body}
+      {kpiId && <TargetLine kpi={kpiId} value={data.current} unknown={data.loading || !!data.error || notStarted} />}
       {!notStarted && typeInHref && !mode.mine && (
         <CardLink href={typeInHref} plus>
           Type in the numbers
@@ -303,9 +352,12 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
         );
     }
   }
+  // The target is on the days both present and on time, out of the working days.
+  const both = current?.tracked && current.expectedDays > 0 ? Math.round(((current.presentDays - current.lateDays) / current.expectedDays) * 100) : null;
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
       {body}
+      <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} detail={both == null || notStarted ? '' : `Present and on time: ${both}%`} />
     </Card>
   );
 }
@@ -369,6 +421,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="services" reportable={!data.loading && !data.error && !notStarted && data.monthHasData}>
       {body}
+      <TargetLine kpi="services" value={data.monthHasData ? total : null} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar} />
     </Card>
   );
 }
@@ -434,6 +487,7 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
       {body}
+      <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -489,6 +543,7 @@ export function UtilisationCard({ eyebrow, name, data, monthName, previousName, 
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="utilisation" reportable={!data.loading && !data.error && !notStarted && pct != null}>
       {body}
+      <TargetLine kpi="utilisation" value={pct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -548,6 +603,7 @@ export function FeedbackCard({ eyebrow, name, data, monthName, previousName, not
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="feedback" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
       {body}
+      <TargetLine kpi="feedback" value={state.kind === 'ok' ? state.summary.average : null} unknown={data.loading || !!data.error || notStarted} />
       {typeInHref && !mode.mine && (
         <CardLink href={typeInHref} plus>
           Type in a form
@@ -643,6 +699,7 @@ export function NpsCard({ eyebrow, name, data, monthName, previousName, notStart
   return (
     <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="nps" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
       {body}
+      <TargetLine kpi="nps" value={state.kind === 'ok' ? state.summary.score : null} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -701,6 +758,7 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted,
               <div className="sm:w-[250px]">
                 <div className="text-sm font-bold text-ink">{label}</div>
                 {meta && <div className="mt-0.5 text-[12.5px] text-slate-600">{meta}</div>}
+                <TargetLine compact kpi={id} value={state.kind === 'ok' ? state.average : null} unknown={!!data.error || notStarted} />
               </div>
               <div className="relative h-[18px] min-w-[120px] flex-1">
                 {[0, 1, 2, 3, 4, 5].map(n => (

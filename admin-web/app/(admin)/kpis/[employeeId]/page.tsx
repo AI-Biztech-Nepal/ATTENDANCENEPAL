@@ -6,6 +6,8 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan, parseMonthParam, visibleGroups, type KpiGroupId } from '@/lib/kpi';
 import { isKpiOn, kpiLabel, type KpiId } from '@/lib/kpiSettings';
+import { settingsForRole } from '@/lib/kpiRoles';
+import { onlyOn, ownColumnId } from '@/lib/ownKpi';
 import { useEmployeeKpi } from '@/lib/useEmployeeKpi';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 import { useMonthInUrl } from '@/lib/useMonthInUrl';
@@ -19,10 +21,12 @@ import { addDays } from '@/lib/taskSchedule';
 import { problemsOf } from '@/lib/kpiLoad';
 import { useOwnKpis } from '@/lib/useOwnKpis';
 import { usePersonOwn } from '@/lib/useOwnKpiValues';
+import { useIsAdmin, useKpiTargets } from '@/lib/useKpiRoles';
+import Link from 'next/link';
 import Avatar from '@/components/Avatar';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
-import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
+import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
 import KpiReportDialog from '@/components/kpi/KpiReports';
 import type { ReportKind } from '@/lib/reportKpi';
 
@@ -73,11 +77,17 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
   // "November" / "Mangsir": the month's name without its year.
   const monthName = label.split(' ')[0];
   // Which KPIs this company uses, and what it calls them (KPIs > Settings).
-  const { settings, loaded } = useKpiSettings();
+  const { settings: company, loaded } = useKpiSettings();
   // The KPIs the company added itself (Settings > "Add your own KPI"): one card each, with this person's typed-in number.
   const ownKpis = useOwnKpis();
-  const groups = useMemo(() => visibleGroups(settings, ownKpis.kpis), [settings, ownKpis.kpis]);
-  const ownIds = useMemo(() => ownKpis.inUse.map(k => k.id), [ownKpis.inUse]);
+  // The KPIs and targets of this person's role (KPIs > Roles and targets). With none, every KPI shows, as before.
+  const targets = useKpiTargets(employeeId, end);
+  const plan = useMemo(() => (targets.items.length ? new Map(targets.items.map(i => [i.kpi, i])) : null), [targets.items]);
+  const isAdmin = useIsAdmin();
+  const settings = useMemo(() => settingsForRole(company, plan ? new Set(plan.keys()) : null), [company, plan]);
+  const own = useMemo(() => onlyOn(ownKpis.kpis).filter(k => !plan || plan.has(ownColumnId(k.id))), [ownKpis.kpis, plan]);
+  const groups = useMemo(() => visibleGroups(settings, own), [settings, own]);
+  const ownIds = useMemo(() => own.map(k => k.id), [own]);
   const group = (id: KpiGroupId) => groups.find(g => g.id === id);
   const on = (id: KpiId) => isKpiOn(id, settings);
   const customers = group('customers');
@@ -111,6 +121,16 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
           <div>
             <div className="text-xl font-extrabold text-ink">{employee ? employee.name : 'Loading…'}</div>
             {role && <div className="mt-0.5 text-[13px] text-slate-600">{role}</div>}
+            {plan && (
+              <div className="mt-0.5 text-[13px] text-slate-600">
+                KPI role: <b className="text-ink">{targets.roleName}</b>
+                {isAdmin && (
+                  <Link href={`/kpis/roles/${targets.roleId}`} className="ml-2 inline-block py-1 font-extrabold text-teal-700 underline">
+                    Change targets
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
         </div>
         <MonthStepper
@@ -122,9 +142,13 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
       </section>
 
       {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-      <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error)} />
+      <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error)} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {/* Waits for the role, so that cards it leaves out do not flash up first. */}
+      {!targets.loaded && <p className="m-0 text-sm text-slate-600">Loading…</p>}
+      {targets.loaded && groups.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
+      <TargetsProvider value={plan}>
+      <div className={targets.loaded ? 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4' : 'hidden'}>
         {attendance && (
           <AttendanceCard
             className="md:col-span-2"
@@ -195,9 +219,10 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
           <ColleagueCard className="md:col-span-2 xl:col-span-4" group={colleagues} settings={settings} data={colleagueData} previousName={previousName} notStarted={start > today} />
         )}
         {ownGroup &&
-          ownKpis.inUse.map(k => (
+          own.map(k => (
             <OwnKpiCard
               key={k.id}
+              kpiId={ownColumnId(k.id)}
               eyebrow={ownGroup.title}
               name={k.name}
               data={{ loading: ownData.loading, current: ownData.byKpi.get(k.id)?.current ?? null, previous: ownData.byKpi.get(k.id)?.previous ?? null, error: ownData.error }}
@@ -207,6 +232,7 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
             />
           ))}
       </div>
+      </TargetsProvider>
 
       {report && employee && (
         <KpiReportDialog

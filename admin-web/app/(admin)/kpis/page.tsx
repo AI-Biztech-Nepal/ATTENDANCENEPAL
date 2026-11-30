@@ -17,6 +17,8 @@ import { isKpiOn } from '@/lib/kpiSettings';
 import { problemsOf } from '@/lib/kpiLoad';
 import { useOwnKpis } from '@/lib/useOwnKpis';
 import { useOwnMonth } from '@/lib/useOwnKpiValues';
+import { useIsAdmin } from '@/lib/useKpiRoles';
+import Link from 'next/link';
 import KpiOverviewTable from '@/components/kpi/KpiOverviewTable';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
@@ -46,6 +48,7 @@ function Kpis() {
   // the month a person's page came from (`?date=`), so "All employees' KPIs" returns to the same month.
   const [anchor, setAnchor] = useState(() => parseMonthParam(params.get('date')) ?? todayAnchor());
   const [department, setDepartment] = useState('');
+  const isAdmin = useIsAdmin();
 
   const { start, end } = useMemo(() => monthDateRange(system, anchor), [system, anchor]);
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
@@ -133,6 +136,11 @@ function Kpis() {
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
+        )}
+        {isAdmin && (
+          <Link href="/kpis/roles" className="ml-auto inline-flex min-h-[44px] items-center rounded-[10px] border border-teal-700 bg-white px-[18px] text-sm font-extrabold text-teal-700 hover:bg-teal-50">
+            Roles and targets
+          </Link>
         )}
       </div>
 
