@@ -7,15 +7,17 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, formatDateTime, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan } from '@/lib/kpi';
 import { MIGRATION, loadProblem } from '@/lib/kpiLoad';
+import { SESSIONS_MIGRATION } from '@/lib/sessionLog';
 import { supabase } from '@/lib/supabase';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 // The data the role KPIs are worked out from: the data types of the "KPI Task System — Workflow Design" (section 4), who
-// enters each and what it feeds. Only the customer feedback form exists (`built`); the others get numbers with their form.
-const DATA_TYPES = [
-  { name: 'Session log', by: 'Front desk', feeds: 'Rebooking, treatment punctuality, utilisation, services (therapist); wait time (front desk)' },
-  { name: 'Feedback form', by: 'Front desk', feeds: 'Guest satisfaction (therapist, front desk)', built: true },
+// enters each and what it feeds. A `form` is one that exists; the others get numbers when theirs is built.
+type FormId = 'sessions' | 'feedback';
+const DATA_TYPES: { name: string; by: string; feeds: string; form?: FormId }[] = [
+  { name: 'Session log', by: 'Front desk', feeds: 'Rebooking, treatment punctuality, utilisation, services (therapist); wait time (front desk)', form: 'sessions' },
+  { name: 'Feedback form', by: 'Front desk', feeds: 'Guest satisfaction (therapist, front desk)', form: 'feedback' },
   { name: 'Audit checklist', by: 'Outlet manager', feeds: 'Hygiene compliance (therapist), cleanliness (attendant), outlet audit (manager)' },
   { name: 'Upsell and retail sales', by: 'Front desk or manager', feeds: 'Upselling (therapist, front desk)' },
   { name: 'Enquiry log', by: 'Front desk', feeds: 'Booking conversion, response time (front desk)' },
@@ -44,7 +46,13 @@ export default function KpiDataPage() {
     supabase.from('branches').select('id, name').order('name').then(({ data }) => setOutlets(data ?? []));
   }, []);
 
-  const feedback = useFeedbackEntries(start, end, outlet);
+  const sessions = useEntries('sessions', start, end, outlet);
+  const feedback = useEntries('feedback', start, end, outlet);
+  const forms = {
+    sessions: { entries: sessions, href: `/kpi-data/sessions?date=${start}`, title: undefined },
+    // Feedback forms are typed in on a person's page, so this opens the list of people.
+    feedback: { entries: feedback, href: `/kpis?date=${start}`, title: 'Choose a person, then Customer feedback' },
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,7 +80,7 @@ export default function KpiDataPage() {
         )}
       </div>
 
-      <LoadProblems problems={feedback?.error ? [feedback.error] : []} />
+      <LoadProblems problems={[sessions?.error, feedback?.error].filter((e): e is string => !!e)} />
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[900px] border-collapse text-left">
@@ -87,7 +95,8 @@ export default function KpiDataPage() {
           </thead>
           <tbody>
             {DATA_TYPES.map(t => {
-              const entries = t.built ? feedback : null;
+              const form = t.form ? forms[t.form] : null;
+              const entries = form?.entries;
               const read = entries && !entries.error ? entries : null;
               return (
                 <tr key={t.name} className="border-b border-slate-100 text-[13px] text-slate-700 last:border-0">
@@ -95,7 +104,7 @@ export default function KpiDataPage() {
                   <td className="px-4 py-3.5">{t.by}</td>
                   <td className="max-w-[320px] px-4 py-3.5">{t.feeds}</td>
                   <td className="whitespace-nowrap px-4 py-3.5 font-extrabold tabular-nums text-ink">
-                    {t.built && !entries ? '…' : !read ? '—' : read.count > 0 ? read.count : <span className="text-warning-text">No entries</span>}
+                    {form && !entries ? '…' : !read ? '—' : read.count > 0 ? read.count : <span className="text-warning-text">No entries</span>}
                   </td>
                   <td className="px-4 py-3.5">
                     {read?.lastAt ? (
@@ -108,11 +117,11 @@ export default function KpiDataPage() {
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3.5">
-                    {t.built ? (
-                      // Forms are typed in on a person's page, so this opens the list of people.
+                    {form ? (
                       <Link
-                        href={`/kpis?date=${start}`}
-                        title="Choose a person, then Customer feedback"
+                        href={form.href}
+                        title={form.title}
+                        aria-label={`Open ${t.name}`}
                         className="inline-flex min-h-[44px] items-center rounded-[10px] bg-teal-700 px-5 text-sm font-extrabold text-white hover:bg-teal-800"
                       >
                         Open
@@ -131,36 +140,41 @@ export default function KpiDataPage() {
   );
 }
 
-/** The customer feedback forms dated in the month (for one outlet: those about its staff), and the last one typed in. Null while loading. */
-function useFeedbackEntries(start: string, end: string, outlet: string): Entries | null {
+/**
+ * One form's records dated in the month and the last one typed in; null while loading. A session names its outlet; a
+ * customer form belongs to the outlet of the person it is about.
+ */
+function useEntries(form: FormId, start: string, end: string, outlet: string): Entries | null {
   const key = `${start}|${end}|${outlet}`;
   const [done, setDone] = useState<Entries | null>(null);
 
   useEffect(() => {
     let live = true;
     (async () => {
+      const sessions = form === 'sessions';
+      const day = sessions ? 'session_date' : 'given_on';
+      const columns = sessions ? 'created_at, entered_by_name' : outlet ? 'created_at, created_by, employees!inner(branch_id)' : 'created_at, created_by';
       let query = supabase
-        .from('customer_feedback')
-        .select(outlet ? 'created_at, created_by, employees!inner(branch_id)' : 'created_at, created_by', { count: 'exact' })
-        .gte('given_on', start)
-        .lte('given_on', end);
-      if (outlet) query = query.eq('employees.branch_id', outlet);
+        .from(sessions ? 'kpi_sessions' : 'customer_feedback')
+        .select(columns, { count: 'exact' })
+        .gte(day, start)
+        .lte(day, end);
+      if (outlet) query = query.eq(sessions ? 'branch_id' : 'employees.branch_id', outlet);
       const { data, count, error } = await query.order('created_at', { ascending: false }).limit(1);
-      const last = (data as unknown as { created_at: string; created_by: string | null }[] | null)?.[0];
-      let lastBy = '';
+      const last = (data as unknown as { created_at: string; created_by?: string | null; entered_by_name?: string | null }[] | null)?.[0];
+      let lastBy = last?.entered_by_name ?? '';
       if (last?.created_by) {
         // HR may read only their own profile, so someone else's name can be missing: the time still shows.
         const { data: who } = await supabase.from('profiles').select('full_name, role').eq('id', last.created_by).maybeSingle();
         if (who) lastBy = who.full_name || (who.role === 'hr' ? 'HR' : 'Admin');
       }
-      if (live) {
-        setDone({ key, count: count ?? 0, lastAt: last?.created_at ?? null, lastBy, error: error ? loadProblem('the customer forms', error, MIGRATION.forms) : '' });
-      }
+      const problem = !error ? '' : sessions ? loadProblem('the session log', error, SESSIONS_MIGRATION) : loadProblem('the customer forms', error, MIGRATION.forms);
+      if (live) setDone({ key, count: count ?? 0, lastAt: last?.created_at ?? null, lastBy, error: problem });
     })();
     return () => {
       live = false;
     };
-  }, [key, start, end, outlet]);
+  }, [form, key, start, end, outlet]);
 
   return done && done.key === key ? done : null;
 }

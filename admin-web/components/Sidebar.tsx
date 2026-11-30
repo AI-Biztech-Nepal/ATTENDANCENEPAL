@@ -42,7 +42,7 @@ const NAV_ITEMS: NavItem[] = [
     selfLabel: 'Employee Directory',
     children: [
       { href: '/kpis', label: 'KPIs', icon: KpiIcon, adminOnly: false, prefix: '/kpis/' },
-      { href: '/kpi-data', label: 'KPI data', icon: ReportIcon, adminOnly: false },
+      { href: '/kpi-data', label: 'KPI data', icon: ReportIcon, adminOnly: false, prefix: '/kpi-data/' },
       { href: '/shifts', label: 'Shifts', icon: CalendarIcon, adminOnly: true },
       { href: '/branches', label: 'Branch/Depart', icon: BranchIcon, adminOnly: true },
       { href: '/employees?filter=Resigned', label: 'Resigned', icon: ResignedIcon, adminOnly: true },
