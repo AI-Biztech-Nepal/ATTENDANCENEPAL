@@ -11,6 +11,7 @@ import { FORM_IDS, inSentence, recordsText, type FormId, type FormSetup } from '
 import { useFormSetup } from '@/lib/useFormSetup';
 import { SESSIONS_MIGRATION } from '@/lib/sessionLog';
 import { AUDITS_MIGRATION } from '@/lib/auditLog';
+import { SALES_MIGRATION } from '@/lib/salesLog';
 import { supabase } from '@/lib/supabase';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
@@ -22,6 +23,7 @@ type Entries = { key: string; count: number; lastAt: string | null; lastBy: stri
 const BUILT: Partial<Record<FormId, { table: string; day: string; migration: string; page: string; hint?: string }>> = {
   sessions: { table: 'kpi_sessions', day: 'session_date', migration: SESSIONS_MIGRATION, page: '/kpi-data/sessions' },
   audits: { table: 'kpi_audits', day: 'audit_date', migration: AUDITS_MIGRATION, page: '/kpi-data/audits' },
+  upsells: { table: 'kpi_sales', day: 'sale_date', migration: SALES_MIGRATION, page: '/kpi-data/sales' },
   // Feedback forms are typed in on a person's page, so this opens the list of people.
   feedback: { table: 'customer_feedback', day: 'given_on', migration: MIGRATION.forms, page: '/kpis', hint: 'Choose a person, then their feedback' },
 };
@@ -77,6 +79,7 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
   const entries: Partial<Record<FormId, Entries | null>> = {
     sessions: useEntries('sessions', setup, start, end, branch),
     audits: useEntries('audits', setup, start, end, branch),
+    upsells: useEntries('upsells', setup, start, end, branch),
     feedback: useEntries('feedback', setup, start, end, branch),
   };
   const problems = Object.values(entries)

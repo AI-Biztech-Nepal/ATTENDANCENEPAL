@@ -29,6 +29,8 @@ export type FormSetup = {
   forms: Record<FormId, { on: boolean; name: string }>;
   /** The optional boxes of the session log. */
   ask: { arrived: boolean; booked: boolean; receiver: boolean };
+  /** Whether every extra sale must belong to a visit in the session log (when that log is used). */
+  saleNeedsVisit: boolean;
 };
 
 const NAMES: Record<FormId, string> = {
@@ -71,6 +73,7 @@ export function template(type: BusinessType): FormSetup {
     visit: t.visit,
     forms: formsOf(id => ({ on: t.on.includes(id), name: t.names[id] ?? NAMES[id] })),
     ask: { arrived: true, booked: true, receiver: true },
+    saleNeedsVisit: true,
   };
 }
 
@@ -111,6 +114,7 @@ export function setupFromRow(row: Record<string, unknown>, people: PeopleWord): 
     visit: word(row.visit_word, base.visit),
     forms: formsOf(id => ({ on: saved[id]?.on === true, name: word(saved[id]?.name, base.forms[id].name) })),
     ask: { arrived: row.ask_arrived !== false, booked: row.ask_booked !== false, receiver: row.ask_receiver !== false },
+    saleNeedsVisit: row.sale_needs_visit !== false,
   };
 }
 
@@ -138,4 +142,5 @@ export const setupRow = (s: FormSetup) => ({
   ask_arrived: s.ask.arrived,
   ask_booked: s.ask.booked,
   ask_receiver: s.ask.receiver,
+  sale_needs_visit: s.saleNeedsVisit,
 });

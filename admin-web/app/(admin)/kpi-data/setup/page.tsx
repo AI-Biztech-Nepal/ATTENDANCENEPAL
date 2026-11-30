@@ -7,7 +7,8 @@ import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import { isMissingTable, loadProblem } from '@/lib/kpiLoad';
 import { PEOPLE_WORDS, wordsFor, type PeopleWord } from '@/lib/kpiSettings';
-import { BUSINESS_TYPES, FORM_IDS, FORM_NAME_MAX, SETUP_MIGRATION, WORD_MAX, recordsText, setupProblem, setupRow, template, type FormSetup } from '@/lib/kpiForms';
+import { BUSINESS_TYPES, FORM_IDS, FORM_NAME_MAX, SETUP_MIGRATION, WORD_MAX, inSentence, recordsText, setupProblem, setupRow, template, type FormSetup } from '@/lib/kpiForms';
+import { SALES_MIGRATION } from '@/lib/salesLog';
 import { useFormSetup } from '@/lib/useFormSetup';
 import { ENTRY_BOX, ENTRY_TH, Field, FormMessages } from '@/components/kpi/EntryParts';
 
@@ -69,6 +70,8 @@ function SetupForm({ start, companyId, reloadWords }: { start: FormSetup; compan
       setError(message);
     };
     const { data, error: failed } = await supabase.from('kpi_form_setup').upsert(setupRow(draft), { onConflict: 'company_id' }).select('company_id');
+    // A column a later file adds is not there yet.
+    if (failed?.code === 'PGRST204') return fail(`The setup is not up to date in the database yet (run ${SALES_MIGRATION}).`);
     if (failed) return fail(isMissingTable(failed) ? loadProblem('the form setup', failed, SETUP_MIGRATION) : `Could not save: ${failed.message}`);
     if (!data?.length) return fail('Nothing was saved: only an admin can change the setup.');
     // The word for the people served lives with the other KPI settings.
@@ -157,6 +160,19 @@ function SetupForm({ start, companyId, reloadWords }: { start: FormSetup; compan
                     </td>
                     <td className="px-3 py-2.5">
                       {recordsText(id, draft)}
+                      {id === 'upsells' && (
+                        <label className="mt-1 flex min-h-[36px] items-center gap-2">
+                          {/* There is nothing to link to without the session log. */}
+                          <input
+                            type="checkbox"
+                            checked={draft.forms.sessions.on && draft.saleNeedsVisit}
+                            disabled={!draft.forms.sessions.on}
+                            onChange={e => change({ saleNeedsVisit: e.target.checked })}
+                            className={TICK}
+                          />
+                          Link each sale to a {inSentence(draft.visit)}
+                        </label>
+                      )}
                       {id === 'sessions' && (
                         <span className="mt-1 flex flex-wrap gap-x-5">
                           {(
