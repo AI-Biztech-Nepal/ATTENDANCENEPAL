@@ -7,62 +7,81 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, formatDateTime, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan } from '@/lib/kpi';
 import { MIGRATION, loadProblem } from '@/lib/kpiLoad';
+import { FORM_IDS, inSentence, recordsText, type FormId, type FormSetup } from '@/lib/kpiForms';
+import { useFormSetup } from '@/lib/useFormSetup';
 import { SESSIONS_MIGRATION } from '@/lib/sessionLog';
 import { AUDITS_MIGRATION } from '@/lib/auditLog';
 import { supabase } from '@/lib/supabase';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
-// The data the role KPIs are worked out from: the data types of the "KPI Task System — Workflow Design" (section 4), who
-// enters each and what it feeds. A `form` is one that exists; the others get numbers when theirs is built.
-type FormId = 'sessions' | 'feedback' | 'audits';
-const DATA_TYPES: { name: string; by: string; feeds: string; form?: FormId }[] = [
-  { name: 'Session log', by: 'Front desk', feeds: 'Rebooking, treatment punctuality, utilisation, services (therapist); wait time (front desk)', form: 'sessions' },
-  { name: 'Feedback form', by: 'Front desk', feeds: 'Guest satisfaction (therapist, front desk)', form: 'feedback' },
-  { name: 'Audit checklist', by: 'Outlet manager', feeds: 'Hygiene compliance (therapist), cleanliness (attendant), outlet audit (manager)', form: 'audits' },
-  { name: 'Upsell and retail sales', by: 'Front desk or manager', feeds: 'Upselling (therapist, front desk)' },
-  { name: 'Enquiry log', by: 'Front desk', feeds: 'Booking conversion, response time (front desk)' },
-  { name: 'Turnaround log', by: 'Attendant supervisor', feeds: 'Turnaround (attendant)' },
-  { name: 'Stock log', by: 'Attendant supervisor', feeds: 'Stockouts (attendant)' },
-  { name: 'Safety log', by: 'Attendant supervisor', feeds: 'Incidents (attendant)' },
-  { name: 'Complaints log', by: 'Outlet manager', feeds: 'Complaint resolution (manager)' },
-  { name: 'Outlet revenue, budget, cost', by: 'Finance or manager', feeds: 'Revenue, cost control (manager)' },
-  { name: 'Training hours', by: 'HR', feeds: 'Team training (manager)' },
-];
-
 type Entries = { key: string; count: number; lastAt: string | null; lastBy: string; error: string };
 
-// Where each form's records are, and which of their columns is the day they belong to.
-const SOURCES: Record<FormId, { table: string; day: string; what: string; migration: string }> = {
-  sessions: { table: 'kpi_sessions', day: 'session_date', what: 'the session log', migration: SESSIONS_MIGRATION },
-  audits: { table: 'kpi_audits', day: 'audit_date', what: 'the audits', migration: AUDITS_MIGRATION },
-  feedback: { table: 'customer_feedback', day: 'given_on', what: 'the customer forms', migration: MIGRATION.forms },
+// The forms that exist: where each one's records are, which of their columns is the day they belong to, and its page.
+// The other forms get numbers when theirs is built.
+const BUILT: Partial<Record<FormId, { table: string; day: string; migration: string; page: string; hint?: string }>> = {
+  sessions: { table: 'kpi_sessions', day: 'session_date', migration: SESSIONS_MIGRATION, page: '/kpi-data/sessions' },
+  audits: { table: 'kpi_audits', day: 'audit_date', migration: AUDITS_MIGRATION, page: '/kpi-data/audits' },
+  // Feedback forms are typed in on a person's page, so this opens the list of people.
+  feedback: { table: 'customer_feedback', day: 'given_on', migration: MIGRATION.forms, page: '/kpis', hint: 'Choose a person, then their feedback' },
 };
 
+const BUTTON = 'inline-flex min-h-[44px] items-center rounded-[10px] bg-teal-700 px-5 text-sm font-extrabold text-white hover:bg-teal-800';
+
+// The forms this company uses (KPI data > Set up forms), with what has been typed into each this month.
 export default function KpiDataPage() {
   usePageTitle('KPI data');
+  const { loading, setup, isAdmin, error } = useFormSetup();
+
+  if (loading) return <p className="m-0 text-sm text-slate-600">Loading…</p>;
+  if (error) {
+    return (
+      <p role="alert" className="m-0 rounded-xl border border-critical/30 bg-critical-bg px-4 py-3 text-sm font-semibold text-critical-text">
+        {error}
+      </p>
+    );
+  }
+  if (!setup || !FORM_IDS.some(id => setup.forms[id].on)) {
+    return (
+      <section aria-labelledby="no-forms" className="flex flex-col items-center gap-3.5 rounded-xl border border-slate-200 bg-white px-6 py-16 text-center">
+        <h2 id="no-forms" className="m-0 text-xl font-extrabold text-ink">
+          No forms yet
+        </h2>
+        <p className="m-0 text-[15px] text-slate-600">{isAdmin ? 'Choose the forms your business uses.' : 'Ask your admin to set up the forms.'}</p>
+        {isAdmin && (
+          <Link href="/kpi-data/setup" className={BUTTON}>
+            Set up forms
+          </Link>
+        )}
+      </section>
+    );
+  }
+  return <FormList setup={setup} isAdmin={isAdmin} />;
+}
+
+function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
   const { system } = useCalendarSystem();
   const [anchor, setAnchor] = useState(todayAnchor);
-  const [outlet, setOutlet] = useState('');
-  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  const [branch, setBranch] = useState('');
+  const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
 
   const { start, end } = useMemo(() => monthDateRange(system, anchor), [system, anchor]);
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
 
   useEffect(() => {
-    supabase.from('branches').select('id, name').order('name').then(({ data }) => setOutlets(data ?? []));
+    supabase.from('branches').select('id, name').order('name').then(({ data }) => setBranches(data ?? []));
   }, []);
 
-  const sessions = useEntries('sessions', start, end, outlet);
-  const feedback = useEntries('feedback', start, end, outlet);
-  const audits = useEntries('audits', start, end, outlet);
-  const forms = {
-    sessions: { entries: sessions, href: `/kpi-data/sessions?date=${start}`, title: undefined },
-    audits: { entries: audits, href: `/kpi-data/audits?date=${start}`, title: undefined },
-    // Feedback forms are typed in on a person's page, so this opens the list of people.
-    feedback: { entries: feedback, href: `/kpis?date=${start}`, title: 'Choose a person, then Customer feedback' },
+  // One read per form that exists, for those that are on (the hooks are always called, in the same order).
+  const entries: Partial<Record<FormId, Entries | null>> = {
+    sessions: useEntries('sessions', setup, start, end, branch),
+    audits: useEntries('audits', setup, start, end, branch),
+    feedback: useEntries('feedback', setup, start, end, branch),
   };
+  const problems = Object.values(entries)
+    .map(e => e?.error)
+    .filter((e): e is string => !!e);
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,67 +92,68 @@ export default function KpiDataPage() {
           onPrevious={() => setAnchor(a => stepAnchor(system, a, -1))}
           onNext={() => setAnchor(a => stepAnchor(system, a, 1))}
         />
-        {outlets.length > 0 && (
+        {branches.length > 0 && (
           <select
-            aria-label="Outlet"
-            value={outlet}
-            onChange={e => setOutlet(e.target.value)}
+            aria-label="Branch"
+            value={branch}
+            onChange={e => setBranch(e.target.value)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3.5 pr-9 text-sm font-semibold text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <option value="">All outlets</option>
-            {outlets.map(o => (
-              <option key={o.id} value={o.id}>
-                {o.name}
+            <option value="">All branches</option>
+            {branches.map(b => (
+              <option key={b.id} value={b.id}>
+                {b.name}
               </option>
             ))}
           </select>
         )}
+        {isAdmin && (
+          <Link href="/kpi-data/setup" className="ml-auto inline-flex min-h-[44px] items-center rounded-[10px] border border-teal-700 bg-white px-[18px] text-sm font-extrabold text-teal-700 hover:bg-teal-50">
+            Set up forms
+          </Link>
+        )}
       </div>
 
-      <LoadProblems problems={[sessions?.error, feedback?.error, audits?.error].filter((e): e is string => !!e)} />
+      <LoadProblems problems={problems} />
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-[900px] border-collapse text-left">
+        <table className="w-full min-w-[820px] border-collapse text-left">
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50">
-              {['Data type', 'Entered by', 'Feeds KPIs (role)', 'This month', 'Last entry', 'Form'].map(h => (
+              {['Form', 'What it records', 'This month', 'Last entry'].map(h => (
                 <th key={h} scope="col" className="px-4 py-3 text-xs font-extrabold uppercase tracking-wider text-slate-600">
                   {h}
                 </th>
               ))}
+              <th scope="col" aria-label="Open" className="px-4 py-3" />
             </tr>
           </thead>
           <tbody>
-            {DATA_TYPES.map(t => {
-              const form = t.form ? forms[t.form] : null;
-              const entries = form?.entries;
-              const read = entries && !entries.error ? entries : null;
+            {FORM_IDS.filter(id => setup.forms[id].on).map(id => {
+              const built = BUILT[id];
+              const mine = entries[id];
+              const counted = mine && !mine.error ? mine : null;
+              const name = setup.forms[id].name;
               return (
-                <tr key={t.name} className="border-b border-slate-100 text-[13px] text-slate-700 last:border-0">
-                  <th scope="row" className="px-4 py-3.5 text-sm font-extrabold text-ink">{t.name}</th>
-                  <td className="px-4 py-3.5">{t.by}</td>
-                  <td className="max-w-[320px] px-4 py-3.5">{t.feeds}</td>
+                <tr key={id} className="border-b border-slate-100 text-[13px] text-slate-700 last:border-0">
+                  <th scope="row" className="px-4 py-3.5 text-sm font-extrabold text-ink">{name}</th>
+                  <td className="max-w-[340px] px-4 py-3.5">{recordsText(id, setup)}</td>
                   <td className="whitespace-nowrap px-4 py-3.5 font-extrabold tabular-nums text-ink">
-                    {form && !entries ? '…' : !read ? '—' : read.count > 0 ? read.count : <span className="text-warning-text">No entries</span>}
+                    {built && !mine ? '…' : !counted ? '—' : counted.count > 0 ? counted.count : <span className="text-warning-text">No entries</span>}
                   </td>
                   <td className="px-4 py-3.5">
-                    {read?.lastAt ? (
+                    {counted?.lastAt ? (
                       <>
-                        {read.lastBy && <span className="block">{read.lastBy}</span>}
-                        <span className="block text-xs text-slate-600">{formatDateTime(read.lastAt, system)}</span>
+                        {counted.lastBy && <span className="block">{counted.lastBy}</span>}
+                        <span className="block text-xs text-slate-600">{formatDateTime(counted.lastAt, system)}</span>
                       </>
                     ) : (
                       '—'
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3.5">
-                    {form ? (
-                      <Link
-                        href={form.href}
-                        title={form.title}
-                        aria-label={`Open ${t.name}`}
-                        className="inline-flex min-h-[44px] items-center rounded-[10px] bg-teal-700 px-5 text-sm font-extrabold text-white hover:bg-teal-800"
-                      >
+                    {built ? (
+                      <Link href={`${built.page}?date=${start}`} title={built.hint} aria-label={`Open ${name}`} className={BUTTON}>
                         Open
                       </Link>
                     ) : (
@@ -151,21 +171,24 @@ export default function KpiDataPage() {
 }
 
 /**
- * One form's records dated in the month and the last one typed in; null while loading. A customer form belongs to the
- * outlet of the person it is about; the others name their outlet.
+ * One form's records dated in the month and the last one typed in; null while loading, and when the company has the form
+ * off (nothing is read then). A feedback form belongs to the branch of the person it is about; the others name their branch.
  */
-function useEntries(form: FormId, start: string, end: string, outlet: string): Entries | null {
-  const key = `${start}|${end}|${outlet}`;
+function useEntries(id: FormId, setup: FormSetup, start: string, end: string, branch: string): Entries | null {
+  const on = setup.forms[id].on;
+  const what = `the ${inSentence(setup.forms[id].name)}`;
+  const key = `${start}|${end}|${branch}`;
   const [done, setDone] = useState<Entries | null>(null);
 
   useEffect(() => {
+    const form = BUILT[id];
+    if (!on || !form) return;
     let live = true;
     (async () => {
-      const { table, day, what, migration } = SOURCES[form];
-      const customer = form === 'feedback';
-      const columns = !customer ? 'created_at, entered_by_name' : outlet ? 'created_at, created_by, employees!inner(branch_id)' : 'created_at, created_by';
-      let query = supabase.from(table).select(columns, { count: 'exact' }).gte(day, start).lte(day, end);
-      if (outlet) query = query.eq(customer ? 'employees.branch_id' : 'branch_id', outlet);
+      const feedback = id === 'feedback';
+      const columns = !feedback ? 'created_at, entered_by_name' : branch ? 'created_at, created_by, employees!inner(branch_id)' : 'created_at, created_by';
+      let query = supabase.from(form.table).select(columns, { count: 'exact' }).gte(form.day, start).lte(form.day, end);
+      if (branch) query = query.eq(feedback ? 'employees.branch_id' : 'branch_id', branch);
       const { data, count, error } = await query.order('created_at', { ascending: false }).limit(1);
       const last = (data as unknown as { created_at: string; created_by?: string | null; entered_by_name?: string | null }[] | null)?.[0];
       let lastBy = last?.entered_by_name ?? '';
@@ -174,13 +197,13 @@ function useEntries(form: FormId, start: string, end: string, outlet: string): E
         const { data: who } = await supabase.from('profiles').select('full_name, role').eq('id', last.created_by).maybeSingle();
         if (who) lastBy = who.full_name || (who.role === 'hr' ? 'HR' : 'Admin');
       }
-      const problem = error ? loadProblem(what, error, migration) : '';
+      const problem = error ? loadProblem(what, error, form.migration) : '';
       if (live) setDone({ key, count: count ?? 0, lastAt: last?.created_at ?? null, lastBy, error: problem });
     })();
     return () => {
       live = false;
     };
-  }, [form, key, start, end, outlet]);
+  }, [id, on, what, key, start, end, branch]);
 
-  return done && done.key === key ? done : null;
+  return on && done && done.key === key ? done : null;
 }

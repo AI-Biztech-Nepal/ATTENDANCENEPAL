@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatDateTime } from '@/lib/calendar';
 import type { Employee } from '@/lib/types';
+import type { FormId, FormSetup } from '@/lib/kpiForms';
+import { useFormSetup } from '@/lib/useFormSetup';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 // The pieces the KPI data entry pages share (app/(admin)/kpi-data/...): a form with its errors under each box on one
@@ -15,7 +17,7 @@ export const ENTRY_PAGE_SIZE = 10;
 export const ENTRY_BOX = 'h-11 w-full min-w-0 rounded-lg border bg-white px-3 text-sm font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
 export const ENTRY_TH = 'px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-slate-600 first:pl-5';
 
-/** Everyone in the company and its outlets (branches), for the pickers. */
+/** Everyone in the company and its branches (`outlets`), for the pickers. */
 export function useStaffAndOutlets() {
   const [people, setPeople] = useState<Employee[]>([]);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
@@ -31,6 +33,32 @@ export function useStaffAndOutlets() {
     });
   }, []);
   return { people, outlets, error };
+}
+
+/** Shows a form's page only to a company that switched the form on, and hands the page that company's setup. */
+export function FormGate({ form, children }: { form: FormId; children: (setup: FormSetup) => React.ReactNode }) {
+  const { loading, setup, error } = useFormSetup();
+  if (loading) return <p className="m-0 text-sm text-slate-600">Loading…</p>;
+  if (error) {
+    return (
+      <p role="alert" className="m-0 rounded-xl border border-critical/30 bg-critical-bg px-4 py-3 text-sm font-semibold text-critical-text">
+        {error}
+      </p>
+    );
+  }
+  if (!setup?.forms[form].on) {
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <p role="alert" className="m-0 text-sm font-semibold text-ink">
+          This form is not switched on.
+        </p>
+        <Link href="/kpi-data" className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
+          ‹ KPI data
+        </Link>
+      </div>
+    );
+  }
+  return <>{children(setup)}</>;
 }
 
 /** The way back to the list of data types, and the month whose entries are listed. */
