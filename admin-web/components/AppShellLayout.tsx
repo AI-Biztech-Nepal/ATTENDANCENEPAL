@@ -75,7 +75,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen flex-col overflow-hidden print:h-auto print:overflow-visible">
       <ImpersonationBanner />
       <div className="flex flex-1 overflow-hidden print:overflow-visible">
-        <div className="print:hidden">
+        <div className="print:hidden" data-portal-hide>
           <Sidebar role={role} drawerOpen={drawerOpen} onCloseDrawer={() => setDrawerOpen(false)} />
         </div>
         <div className="flex flex-1 flex-col overflow-hidden print:overflow-visible">

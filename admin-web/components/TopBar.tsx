@@ -24,6 +24,7 @@ export default function TopBar({
       <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-7">
         <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           <button
+            data-portal-hide
             aria-label="Open menu"
             onClick={onOpenMenu}
             className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"

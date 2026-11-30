@@ -341,3 +341,8 @@ select.text-xs:not([multiple]):not([size]) {
     transform: translateY(-8px);
   }
 }
+
+/* Inside the AIBIZTECH portal: its side panel replaces the admin one here, and the button that opens it */
+html[data-framed] [data-portal-hide] {
+  display: none !important;
+}

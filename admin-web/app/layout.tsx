@@ -12,7 +12,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the script below may add data-framed to <html> before React takes over
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Inside the AIBIZTECH portal (shown in a frame) the portal's own side panel already lists these pages, so ours is left out */}
+        <script dangerouslySetInnerHTML={{ __html: "try{if(window.self!==window.top)document.documentElement.setAttribute('data-framed','1')}catch(e){document.documentElement.setAttribute('data-framed','1')}" }} />
+      </head>
       <body>
         <ChunkErrorReload />
         <CalendarSystemProvider>
