@@ -13,6 +13,7 @@ import { SESSIONS_MIGRATION } from '@/lib/sessionLog';
 import { AUDITS_MIGRATION } from '@/lib/auditLog';
 import { SALES_MIGRATION } from '@/lib/salesLog';
 import { ENQUIRIES_MIGRATION } from '@/lib/enquiryLog';
+import { TURNAROUNDS_MIGRATION } from '@/lib/turnaroundLog';
 import { supabase } from '@/lib/supabase';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
@@ -26,6 +27,7 @@ const BUILT: Partial<Record<FormId, { table: string; day: string; migration: str
   audits: { table: 'kpi_audits', day: 'audit_date', migration: AUDITS_MIGRATION, page: '/kpi-data/audits' },
   upsells: { table: 'kpi_sales', day: 'sale_date', migration: SALES_MIGRATION, page: '/kpi-data/sales' },
   enquiries: { table: 'kpi_enquiries', day: 'received_on', migration: ENQUIRIES_MIGRATION, page: '/kpi-data/enquiries' },
+  turnaround: { table: 'kpi_turnarounds', day: 'turn_date', migration: TURNAROUNDS_MIGRATION, page: '/kpi-data/turnaround' },
   // Feedback forms are typed in on a person's page, so this opens the list of people.
   feedback: { table: 'customer_feedback', day: 'given_on', migration: MIGRATION.forms, page: '/kpis', hint: 'Choose a person, then their feedback' },
 };
@@ -83,6 +85,7 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
     audits: useEntries('audits', setup, start, end, branch),
     upsells: useEntries('upsells', setup, start, end, branch),
     enquiries: useEntries('enquiries', setup, start, end, branch),
+    turnaround: useEntries('turnaround', setup, start, end, branch),
     feedback: useEntries('feedback', setup, start, end, branch),
   };
   const problems = Object.values(entries)
