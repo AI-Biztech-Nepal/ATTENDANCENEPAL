@@ -34,9 +34,12 @@ export type SaleProblem = { field: keyof SaleDraft; message: string };
 export const emptySale = (date: string): SaleDraft => ({ date, visit: '', branch: '', kind: 'addon', amount: '', seller: '' });
 
 /** The number typed, commas allowed ("1,500" or "12,40,000"), up to two decimals; null when it is not one. */
-export function readAmount(text: string): number | null {
-  const plain = text.replace(/,/g, '').trim();
-  return /^[0-9]{1,10}(\.[0-9]{1,2})?$/.test(plain) ? Number(plain) : null;
+export function readAmount(text: string, digits = 10): number | null {
+  const typed = text.trim();
+  // A comma only separates thousands ("1,500", "12,40,000"): "1,50" is refused rather than read as 150.
+  if (typed.includes(',') && !/^[0-9]{1,3}(,[0-9]{2,3})*,[0-9]{3}(\.|$)/.test(typed)) return null;
+  const plain = typed.replace(/,/g, '');
+  return new RegExp(`^[0-9]{1,${digits}}(\\.[0-9]{1,2})?$`).test(plain) ? Number(plain) : null;
 }
 
 export type SaleRules = {
