@@ -18,15 +18,15 @@ import { STOCKOUTS_MIGRATION } from '@/lib/stockLog';
 import { INCIDENTS_MIGRATION } from '@/lib/safetyLog';
 import { COMPLAINTS_MIGRATION } from '@/lib/complaintLog';
 import { REVENUE_MIGRATION } from '@/lib/revenueLog';
+import { TRAINING_MIGRATION } from '@/lib/trainingLog';
 import { supabase } from '@/lib/supabase';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 type Entries = { key: string; count: number; lastAt: string | null; lastBy: string; error: string };
 
-// The forms that exist: where each one's records are, which of their columns is the day they belong to, and its page.
-// The other forms get numbers when theirs is built.
-const BUILT: Partial<Record<FormId, { table: string; day: string; migration: string; page: string; hint?: string }>> = {
+// Each form: where its records are, which of their columns is the day they belong to, and its page.
+const SOURCES: Record<FormId, { table: string; day: string; migration: string; page: string; hint?: string }> = {
   sessions: { table: 'kpi_sessions', day: 'session_date', migration: SESSIONS_MIGRATION, page: '/kpi-data/sessions' },
   audits: { table: 'kpi_audits', day: 'audit_date', migration: AUDITS_MIGRATION, page: '/kpi-data/audits' },
   upsells: { table: 'kpi_sales', day: 'sale_date', migration: SALES_MIGRATION, page: '/kpi-data/sales' },
@@ -36,6 +36,7 @@ const BUILT: Partial<Record<FormId, { table: string; day: string; migration: str
   safety: { table: 'kpi_incidents', day: 'incident_date', migration: INCIDENTS_MIGRATION, page: '/kpi-data/safety' },
   complaints: { table: 'kpi_complaints', day: 'received_on', migration: COMPLAINTS_MIGRATION, page: '/kpi-data/complaints' },
   revenue: { table: 'kpi_revenue', day: 'period_start', migration: REVENUE_MIGRATION, page: '/kpi-data/revenue' },
+  training: { table: 'kpi_training', day: 'training_date', migration: TRAINING_MIGRATION, page: '/kpi-data/training' },
   // Feedback forms are typed in on a person's page, so this opens the list of people.
   feedback: { table: 'customer_feedback', day: 'given_on', migration: MIGRATION.forms, page: '/kpis', hint: 'Choose a person, then their feedback' },
 };
@@ -87,8 +88,8 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
     supabase.from('branches').select('id, name').order('name').then(({ data }) => setBranches(data ?? []));
   }, []);
 
-  // One read per form that exists, for those that are on (the hooks are always called, in the same order).
-  const entries: Partial<Record<FormId, Entries | null>> = {
+  // One read per form, for those that are on (the hooks are always called, in the same order).
+  const entries: Record<FormId, Entries | null> = {
     sessions: useEntries('sessions', setup, start, end, branch),
     audits: useEntries('audits', setup, start, end, branch),
     upsells: useEntries('upsells', setup, start, end, branch),
@@ -98,6 +99,7 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
     safety: useEntries('safety', setup, start, end, branch),
     complaints: useEntries('complaints', setup, start, end, branch),
     revenue: useEntries('revenue', setup, start, end, branch),
+    training: useEntries('training', setup, start, end, branch),
     feedback: useEntries('feedback', setup, start, end, branch),
   };
   const problems = Object.values(entries)
@@ -151,7 +153,7 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
           </thead>
           <tbody>
             {FORM_IDS.filter(id => setup.forms[id].on).map(id => {
-              const built = BUILT[id];
+              const form = SOURCES[id];
               const mine = entries[id];
               const counted = mine && !mine.error ? mine : null;
               const name = setup.forms[id].name;
@@ -160,7 +162,7 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
                   <th scope="row" className="px-4 py-3.5 text-sm font-extrabold text-ink">{name}</th>
                   <td className="max-w-[340px] px-4 py-3.5">{recordsText(id, setup)}</td>
                   <td className="whitespace-nowrap px-4 py-3.5 font-extrabold tabular-nums text-ink">
-                    {built && !mine ? '…' : !counted ? '—' : counted.count > 0 ? counted.count : <span className="text-warning-text">No entries</span>}
+                    {!mine ? '…' : !counted ? '—' : counted.count > 0 ? counted.count : <span className="text-warning-text">No entries</span>}
                   </td>
                   <td className="px-4 py-3.5">
                     {counted?.lastAt ? (
@@ -173,13 +175,9 @@ function FormList({ setup, isAdmin }: { setup: FormSetup; isAdmin: boolean }) {
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3.5">
-                    {built ? (
-                      <Link href={`${built.page}?date=${start}`} title={built.hint} aria-label={`Open ${name}`} className={BUTTON}>
-                        Open
-                      </Link>
-                    ) : (
-                      <span className="text-slate-600">Not built yet</span>
-                    )}
+                    <Link href={`${form.page}?date=${start}`} title={form.hint} aria-label={`Open ${name}`} className={BUTTON}>
+                      Open
+                    </Link>
                   </td>
                 </tr>
               );
@@ -202,8 +200,8 @@ function useEntries(id: FormId, setup: FormSetup, start: string, end: string, br
   const [done, setDone] = useState<Entries | null>(null);
 
   useEffect(() => {
-    const form = BUILT[id];
-    if (!on || !form) return;
+    const form = SOURCES[id];
+    if (!on) return;
     let live = true;
     (async () => {
       const feedback = id === 'feedback';
