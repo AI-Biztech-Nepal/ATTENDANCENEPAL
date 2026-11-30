@@ -1,12 +1,11 @@
 'use client';
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import { useCalendarSystem } from '@/lib/calendarSystem';
-import { buildMonth, formatAdDate, formatDateTime, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
+import { buildMonth, formatAdDate, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { nepalDateTimeToUtcMs, nepalTodayIso } from '@/lib/shift';
 import { fetchMyCompanyWeekOffConfig } from '@/lib/weekOff';
 import { otherCalendarSpan, parseMonthParam } from '@/lib/kpi';
@@ -14,10 +13,7 @@ import { isMissingTable, loadProblem } from '@/lib/kpiLoad';
 import { SESSIONS_MIGRATION, SESSION_COLUMNS, emptySession, offShiftReason, sessionDraft, sessionProblem, sessionRow, type SessionDraft, type SessionProblem, type SessionRow } from '@/lib/sessionLog';
 import type { Employee } from '@/lib/types';
 import DatePicker from '@/components/DatePicker';
-import MonthStepper from '@/components/kpi/MonthStepper';
-
-const PAGE_SIZE = 10;
-const BOX = 'h-11 w-full min-w-0 rounded-lg border bg-white px-3 text-sm font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
+import { DuplicateNote, ENTRY_BOX, ENTRY_PAGE_SIZE, ENTRY_TH, EditButton, EnteredBy, EntryHeader, Field, FormButtons, FormMessages, ListFooter, useStaffAndOutlets } from '@/components/kpi/EntryParts';
 
 // One treatment per row, typed in from the paper session log. The checks of the workflow document: required fields and
 // sensible times, no duplicate, the therapist on shift that day, a customer reference instead of a name. Who typed a row
@@ -36,10 +32,7 @@ function SessionLog() {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-
-  const [people, setPeople] = useState<Employee[]>([]);
-  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
-  const [setupError, setSetupError] = useState('');
+  const { people, outlets, error: setupError } = useStaffAndOutlets();
 
   const [draft, setDraft] = useState<SessionDraft>(() => emptySession(today));
   const [editing, setEditing] = useState<SessionRow | null>(null);
@@ -62,17 +55,6 @@ function SessionLog() {
   const shown = list?.key === listKey ? list : null;
 
   useEffect(() => {
-    Promise.all([
-      supabase.from('employees').select('id, name, department, gender, status').order('name'),
-      supabase.from('branches').select('id, name').order('name'),
-    ]).then(([staff, branches]) => {
-      if (staff.error) setSetupError(`Could not load the employees: ${staff.error.message}`);
-      setPeople((staff.data ?? []) as Employee[]);
-      setOutlets(branches.data ?? []);
-    });
-  }, []);
-
-  useEffect(() => {
     let live = true;
     (async () => {
       const { data, count, error } = await supabase
@@ -82,7 +64,7 @@ function SessionLog() {
         .lte('session_date', end)
         .order('session_date', { ascending: false })
         .order('started_at', { ascending: false })
-        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+        .range(page * ENTRY_PAGE_SIZE, page * ENTRY_PAGE_SIZE + ENTRY_PAGE_SIZE - 1);
       if (!live) return;
       setList({
         key: `${start}|${end}|${page}`,
@@ -196,11 +178,9 @@ function SessionLog() {
   }
 
   const error = (field: keyof SessionDraft) => (problem?.field === field ? problem.message : '');
-  const box = (field: keyof SessionDraft) => `${BOX} ${error(field) ? 'border-critical' : 'border-slate-300'}`;
+  const box = (field: keyof SessionDraft) => `${ENTRY_BOX} ${error(field) ? 'border-critical' : 'border-slate-300'}`;
   const isDuplicate = (r: SessionRow) => !!duplicate && r.employee_id === duplicate.therapist && r.session_date === duplicate.date && r.started_at.slice(0, 5) === duplicate.started;
-  const total = shown?.total ?? 0;
   const rows = shown?.rows ?? [];
-  const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
 
   const time = (field: 'arrived' | 'booked' | 'started' | 'ended', title: string) => (
     <Field title={title} error={error(field)}>
@@ -228,23 +208,14 @@ function SessionLog() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link href="/kpi-data" className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
-          ‹ KPI data
-        </Link>
-        <MonthStepper
-          label={label}
-          subtitle={otherSpan}
-          onPrevious={() => {
-            setAnchor(a => stepAnchor(system, a, -1));
-            setPage(0);
-          }}
-          onNext={() => {
-            setAnchor(a => stepAnchor(system, a, 1));
-            setPage(0);
-          }}
-        />
-      </div>
+      <EntryHeader
+        label={label}
+        subtitle={otherSpan}
+        onStep={direction => {
+          setAnchor(a => stepAnchor(system, a, direction));
+          setPage(0);
+        }}
+      />
 
       {(setupError || shown?.error) && (
         <p role="alert" className="m-0 rounded-xl border border-critical/30 bg-critical-bg px-4 py-3 text-sm font-semibold text-critical-text">
@@ -257,11 +228,7 @@ function SessionLog() {
           <h2 id="session-form" className="m-0 text-lg font-extrabold text-ink">
             {editing ? 'Edit session' : 'New session'}
           </h2>
-          {duplicate && (
-            <p role="alert" className="m-0 rounded-lg bg-critical-bg px-3.5 py-3 text-[13px] font-extrabold text-critical-text">
-              Duplicate: this session is already saved.
-            </p>
-          )}
+          {duplicate && <DuplicateNote what="session" />}
           <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
             {/* Not a <label>: the date box has its own name. */}
             <div className="flex min-w-0 flex-col gap-1.5 text-[13px] font-extrabold text-ink">
@@ -291,31 +258,16 @@ function SessionLog() {
             {time('started', 'Started')}
             {time('ended', 'Ended')}
           </div>
-          {formError && (
-            <p role="alert" className="m-0 text-sm font-semibold text-critical-text">
-              {formError}
-            </p>
-          )}
-          {notice && (
-            <p role="status" className="m-0 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] font-semibold text-emerald-800">
-              {notice}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                reset();
-                setNotice('');
-              }}
-              className="min-h-[44px] px-1 text-sm font-bold text-slate-600 hover:text-ink"
-            >
-              {editing ? 'Cancel' : 'Clear'}
-            </button>
-            <button type="submit" disabled={saving} className="min-h-[44px] rounded-[10px] bg-teal-700 px-7 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-60">
-              {saving ? 'Saving…' : editing ? 'Save changes' : 'Save'}
-            </button>
-          </div>
+          <FormMessages error={formError} notice={notice} />
+          <FormButtons
+            cancel={editing ? 'Cancel' : 'Clear'}
+            onCancel={() => {
+              reset();
+              setNotice('');
+            }}
+            save={editing ? 'Save changes' : 'Save'}
+            saving={saving}
+          />
         </form>
 
         <section aria-labelledby="saved-sessions" className="min-w-0 flex-[3_1_560px] overflow-hidden rounded-xl border border-slate-200 bg-white pt-5 shadow-sm">
@@ -327,7 +279,7 @@ function SessionLog() {
               <thead>
                 <tr className="border-y border-slate-200 bg-slate-50">
                   {['Date', 'Therapist', 'Customer ref', 'Arrived · booked', 'Start · end', 'Entered by'].map(h => (
-                    <th key={h} scope="col" className="px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-slate-600 first:pl-5">
+                    <th key={h} scope="col" className={ENTRY_TH}>
                       {h}
                     </th>
                   ))}
@@ -353,62 +305,17 @@ function SessionLog() {
                       <td className="whitespace-nowrap px-3 py-3 tabular-nums">
                         {r.started_at.slice(0, 5)} · {r.ended_at.slice(0, 5)}
                       </td>
-                      <td className="px-3 py-3">
-                        <span className="block">{r.entered_by_name ?? '—'}</span>
-                        <span className="block text-xs text-slate-600">{formatDateTime(r.created_at, system)}</span>
-                      </td>
-                      <td className="px-3 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => edit(r)}
-                          aria-label={`Edit the session of ${nameOf(r.employee_id)} on ${formatAdDate(r.session_date, system)} at ${r.started_at.slice(0, 5)}`}
-                          className="min-h-[44px] min-w-[44px] text-[13px] font-extrabold text-teal-700 hover:underline"
-                        >
-                          Edit
-                        </button>
-                      </td>
+                      <EnteredBy name={r.entered_by_name} at={r.created_at} />
+                      <EditButton label={`Edit the session of ${nameOf(r.employee_id)} on ${formatAdDate(r.session_date, system)} at ${r.started_at.slice(0, 5)}`} onClick={() => edit(r)} />
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3">
-            <div className="text-[13px] text-slate-600">{rows.length > 0 ? `${page * PAGE_SIZE + 1}–${page * PAGE_SIZE + rows.length} of ${total}` : ''}</div>
-            <div className="flex gap-2">
-              {[
-                { text: 'Previous', off: page === 0, to: page - 1 },
-                { text: 'Next', off: page >= lastPage, to: page + 1 },
-              ].map(b => (
-                <button
-                  key={b.text}
-                  type="button"
-                  disabled={b.off}
-                  onClick={() => setPage(b.to)}
-                  className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 text-[13px] font-bold text-ink hover:bg-slate-50 disabled:opacity-60"
-                >
-                  {b.text}
-                </button>
-              ))}
-            </div>
-          </div>
+          <ListFooter page={page} shown={rows.length} total={shown?.total ?? 0} onPage={setPage} />
         </section>
       </div>
     </div>
-  );
-}
-
-/** A labelled box with what is wrong with it underneath. */
-function Field({ title, error, children }: { title: string; error: string; children: React.ReactNode }) {
-  return (
-    <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-extrabold text-ink">
-      {title}
-      {children}
-      {error && (
-        <span role="alert" className="font-bold text-critical-text">
-          {error}
-        </span>
-      )}
-    </label>
   );
 }

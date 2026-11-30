@@ -8,17 +8,18 @@ import { buildMonth, formatDateTime, monthDateRange, stepAnchor, todayAnchor } f
 import { otherCalendarSpan } from '@/lib/kpi';
 import { MIGRATION, loadProblem } from '@/lib/kpiLoad';
 import { SESSIONS_MIGRATION } from '@/lib/sessionLog';
+import { AUDITS_MIGRATION } from '@/lib/auditLog';
 import { supabase } from '@/lib/supabase';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 // The data the role KPIs are worked out from: the data types of the "KPI Task System — Workflow Design" (section 4), who
 // enters each and what it feeds. A `form` is one that exists; the others get numbers when theirs is built.
-type FormId = 'sessions' | 'feedback';
+type FormId = 'sessions' | 'feedback' | 'audits';
 const DATA_TYPES: { name: string; by: string; feeds: string; form?: FormId }[] = [
   { name: 'Session log', by: 'Front desk', feeds: 'Rebooking, treatment punctuality, utilisation, services (therapist); wait time (front desk)', form: 'sessions' },
   { name: 'Feedback form', by: 'Front desk', feeds: 'Guest satisfaction (therapist, front desk)', form: 'feedback' },
-  { name: 'Audit checklist', by: 'Outlet manager', feeds: 'Hygiene compliance (therapist), cleanliness (attendant), outlet audit (manager)' },
+  { name: 'Audit checklist', by: 'Outlet manager', feeds: 'Hygiene compliance (therapist), cleanliness (attendant), outlet audit (manager)', form: 'audits' },
   { name: 'Upsell and retail sales', by: 'Front desk or manager', feeds: 'Upselling (therapist, front desk)' },
   { name: 'Enquiry log', by: 'Front desk', feeds: 'Booking conversion, response time (front desk)' },
   { name: 'Turnaround log', by: 'Attendant supervisor', feeds: 'Turnaround (attendant)' },
@@ -30,6 +31,13 @@ const DATA_TYPES: { name: string; by: string; feeds: string; form?: FormId }[] =
 ];
 
 type Entries = { key: string; count: number; lastAt: string | null; lastBy: string; error: string };
+
+// Where each form's records are, and which of their columns is the day they belong to.
+const SOURCES: Record<FormId, { table: string; day: string; what: string; migration: string }> = {
+  sessions: { table: 'kpi_sessions', day: 'session_date', what: 'the session log', migration: SESSIONS_MIGRATION },
+  audits: { table: 'kpi_audits', day: 'audit_date', what: 'the audits', migration: AUDITS_MIGRATION },
+  feedback: { table: 'customer_feedback', day: 'given_on', what: 'the customer forms', migration: MIGRATION.forms },
+};
 
 export default function KpiDataPage() {
   usePageTitle('KPI data');
@@ -48,8 +56,10 @@ export default function KpiDataPage() {
 
   const sessions = useEntries('sessions', start, end, outlet);
   const feedback = useEntries('feedback', start, end, outlet);
+  const audits = useEntries('audits', start, end, outlet);
   const forms = {
     sessions: { entries: sessions, href: `/kpi-data/sessions?date=${start}`, title: undefined },
+    audits: { entries: audits, href: `/kpi-data/audits?date=${start}`, title: undefined },
     // Feedback forms are typed in on a person's page, so this opens the list of people.
     feedback: { entries: feedback, href: `/kpis?date=${start}`, title: 'Choose a person, then Customer feedback' },
   };
@@ -80,7 +90,7 @@ export default function KpiDataPage() {
         )}
       </div>
 
-      <LoadProblems problems={[sessions?.error, feedback?.error].filter((e): e is string => !!e)} />
+      <LoadProblems problems={[sessions?.error, feedback?.error, audits?.error].filter((e): e is string => !!e)} />
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[900px] border-collapse text-left">
@@ -141,8 +151,8 @@ export default function KpiDataPage() {
 }
 
 /**
- * One form's records dated in the month and the last one typed in; null while loading. A session names its outlet; a
- * customer form belongs to the outlet of the person it is about.
+ * One form's records dated in the month and the last one typed in; null while loading. A customer form belongs to the
+ * outlet of the person it is about; the others name their outlet.
  */
 function useEntries(form: FormId, start: string, end: string, outlet: string): Entries | null {
   const key = `${start}|${end}|${outlet}`;
@@ -151,15 +161,11 @@ function useEntries(form: FormId, start: string, end: string, outlet: string): E
   useEffect(() => {
     let live = true;
     (async () => {
-      const sessions = form === 'sessions';
-      const day = sessions ? 'session_date' : 'given_on';
-      const columns = sessions ? 'created_at, entered_by_name' : outlet ? 'created_at, created_by, employees!inner(branch_id)' : 'created_at, created_by';
-      let query = supabase
-        .from(sessions ? 'kpi_sessions' : 'customer_feedback')
-        .select(columns, { count: 'exact' })
-        .gte(day, start)
-        .lte(day, end);
-      if (outlet) query = query.eq(sessions ? 'branch_id' : 'employees.branch_id', outlet);
+      const { table, day, what, migration } = SOURCES[form];
+      const customer = form === 'feedback';
+      const columns = !customer ? 'created_at, entered_by_name' : outlet ? 'created_at, created_by, employees!inner(branch_id)' : 'created_at, created_by';
+      let query = supabase.from(table).select(columns, { count: 'exact' }).gte(day, start).lte(day, end);
+      if (outlet) query = query.eq(customer ? 'employees.branch_id' : 'branch_id', outlet);
       const { data, count, error } = await query.order('created_at', { ascending: false }).limit(1);
       const last = (data as unknown as { created_at: string; created_by?: string | null; entered_by_name?: string | null }[] | null)?.[0];
       let lastBy = last?.entered_by_name ?? '';
@@ -168,7 +174,7 @@ function useEntries(form: FormId, start: string, end: string, outlet: string): E
         const { data: who } = await supabase.from('profiles').select('full_name, role').eq('id', last.created_by).maybeSingle();
         if (who) lastBy = who.full_name || (who.role === 'hr' ? 'HR' : 'Admin');
       }
-      const problem = !error ? '' : sessions ? loadProblem('the session log', error, SESSIONS_MIGRATION) : loadProblem('the customer forms', error, MIGRATION.forms);
+      const problem = error ? loadProblem(what, error, migration) : '';
       if (live) setDone({ key, count: count ?? 0, lastAt: last?.created_at ?? null, lastBy, error: problem });
     })();
     return () => {
