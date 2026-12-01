@@ -598,7 +598,8 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
   const rangeRows: Row[] = useMemo(() => {
     // Where the day's attendance actually came from: the registered
     // terminal's own name for a machine punch (method 'zkteco'), or "App"
-    // for one recorded in the mobile app (gps / qr / selfie). Read from the
+    // for one recorded in the mobile app (gps / qr / selfie), or "Paper
+    // register" for one typed from paper. Read from the
     // day's first punch rather than from device_id alone — a null device_id
     // was the old proxy for "not a machine", but it says nothing about which
     // flow was used and mislabels a machine punch whose device row has since
@@ -606,6 +607,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
     const punchSource = (log: AttendanceLog | undefined) => {
       if (!log) return '—';
       if (log.method === 'zkteco') return devices.find(d => d.id === log.device_id)?.name ?? 'Machine';
+      if (log.method === 'register') return 'Paper register';
       return 'App';
     };
     // An admin's explicit pick from the correction dialog overrides the

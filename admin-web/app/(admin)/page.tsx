@@ -43,7 +43,7 @@ const AVATAR_COLORS: [string, string][] = [
   ['#e0f2fe', '#075985'],
 ];
 const PUNCH_VERB: Record<string, string> = { '0': 'checked in', '1': 'checked out', '2': 'started a break', '3': 'is back from break' };
-const METHOD_LABEL: Record<string, string> = { zkteco: 'Biometric', gps: 'GPS', qr: 'QR code', selfie: 'Selfie' };
+const METHOD_LABEL: Record<string, string> = { zkteco: 'Biometric', gps: 'GPS', qr: 'QR code', selfie: 'Selfie', register: 'Paper register' };
 function initialsOf(name: string) {
   return name
     .split(/\s+/)

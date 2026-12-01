@@ -175,7 +175,8 @@ export type AttendanceLog = {
   device_id: string | null;
   punch_time: string;
   punch_type: '0' | '1' | '2' | '3';
-  method: 'zkteco' | 'gps' | 'qr' | 'selfie';
+  /** 'register': typed from the paper register by Admin or HR. */
+  method: 'zkteco' | 'gps' | 'qr' | 'selfie' | 'register';
   verification_mode: string | null;
 };
 

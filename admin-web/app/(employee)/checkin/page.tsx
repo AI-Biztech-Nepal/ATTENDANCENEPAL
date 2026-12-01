@@ -122,6 +122,7 @@ function weekday(key: string, style: 'short' | 'long') {
 }
 
 function methodLabel(method: string) {
+  if (method === 'register') return 'Paper register';
   return method.toLowerCase() === 'gps' ? 'GPS' : method.charAt(0).toUpperCase() + method.slice(1);
 }
 

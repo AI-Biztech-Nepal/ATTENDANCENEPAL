@@ -465,7 +465,7 @@ export default function EmployeeCalendarView({ employeeId }: { employeeId: strin
                               minute: '2-digit',
                             })}
                           </div>
-                          <div className="text-xs capitalize text-slate-500">{selectedDaySummary.checkIn.method}</div>
+                          <div className="text-xs capitalize text-slate-500">{selectedDaySummary.checkIn.method === 'register' ? <span className="normal-case">Paper register</span> : selectedDaySummary.checkIn.method}</div>
                         </div>
                         {selectedDaySummary.isLate && (
                           <Badge tone="warning">Late by {formatHoursMinutes(selectedDaySummary.lateMinutes)}</Badge>
@@ -484,7 +484,7 @@ export default function EmployeeCalendarView({ employeeId }: { employeeId: strin
                                 minute: '2-digit',
                               })}
                             </div>
-                            <div className="text-xs capitalize text-slate-500">{selectedDaySummary.checkOut.method}</div>
+                            <div className="text-xs capitalize text-slate-500">{selectedDaySummary.checkOut.method === 'register' ? <span className="normal-case">Paper register</span> : selectedDaySummary.checkOut.method}</div>
                           </div>
                           {selectedDaySummary.isEarly && (
                             <Badge tone="critical">Early by {formatHoursMinutes(selectedDaySummary.earlyMinutes)}</Badge>

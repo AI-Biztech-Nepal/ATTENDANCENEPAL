@@ -109,6 +109,7 @@ export const areaOf = (table: string) => (TABLES[table] ? AREA_LABEL[TABLES[tabl
 const FIELD: Record<string, string> = {
   employee_id: 'Employee',
   employee_ids: 'Employees',
+  entered_by_name: 'Entered by',
   subject_id: 'About',
   seller_id: 'Sold by',
   front_desk_id: 'Front desk',
@@ -167,6 +168,7 @@ export function valueText(table: string, column: string, value: unknown, words: 
   if (typeof value === 'object') return JSON.stringify(value);
   const text = String(value);
   if (table === 'sign_ins' && column === 'method') return text === 'password' ? 'Password' : 'Emailed link or code';
+  if (column === 'method' && text === 'register') return 'Paper register';
   if (column === 'user_agent') return deviceName(text);
   if (text === '(hidden)') return 'Hidden';
   if (text === '(changed)') return 'Changed';

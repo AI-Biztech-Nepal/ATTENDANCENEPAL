@@ -31,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
       { href: '/calendar', label: 'Calendar', icon: CalendarViewIcon, adminOnly: false },
       { href: '/leave', label: 'Leave', icon: LeaveIcon, adminOnly: false },
       { href: '/corrections', label: 'Corrections', icon: CorrectionIcon, adminOnly: false },
+      { href: '/paper-register', label: 'Paper register', icon: ReportIcon, adminOnly: false },
       { href: '/week-off', label: 'Holidays', icon: CalendarViewIcon, adminOnly: true },
     ],
   },
