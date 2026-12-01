@@ -32,6 +32,10 @@ export async function POST(req: NextRequest) {
   if (callerProfile?.role !== 'admin' && callerProfile?.role !== 'hr') {
     return NextResponse.json({ error: 'Only admin/HR can reset a login password.' }, { status: 403 });
   }
+  // The server's key is not held to the database's rules for leavers, so it is asked here.
+  if ((await admin.rpc('login_deactivated', { p_user: callerData.user.id })).data === true) {
+    return NextResponse.json({ error: 'This account has been deactivated.' }, { status: 403 });
+  }
 
   const body = await req.json().catch(() => null);
   const employeeId = typeof body?.employeeId === 'string' ? body.employeeId : null;

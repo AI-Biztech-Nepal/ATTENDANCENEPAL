@@ -19,3 +19,10 @@ copy-pasting into the SQL editor by hand.
 
 A new table must join the audit log: end its migration with `select audit_watch('table_name');`
 (see `20261201230000_audit_log.sql`).
+
+It must also give nothing to someone who has left (see `20261201300000_leavers.sql`):
+
+```sql
+create policy "not a leaver" on table_name as restrictive for all to authenticated
+  using ((select not public.my_login_deactivated()));
+```

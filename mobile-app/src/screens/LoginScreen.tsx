@@ -12,6 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/AuthContext';
 import { API_BASE } from '../lib/accountsApi';
 import { colors } from '../theme';
 import { EyeIcon, EyeOffIcon } from '../components/icons';
@@ -53,6 +54,7 @@ function LoginForm({ onMode }: FormProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { signedOutNote } = useAuth();
 
   async function handleLogin() {
     setError(null);
@@ -68,7 +70,7 @@ function LoginForm({ onMode }: FormProps) {
     <>
       <EmailField value={email} onChangeText={setEmail} />
       <PasswordField label="Password" value={password} onChangeText={setPassword} />
-      {error && <Text style={styles.error}>{error}</Text>}
+      {(error || signedOutNote) ? <Text style={styles.error}>{error || signedOutNote}</Text> : null}
       <SubmitButton label={submitting ? 'Signing in…' : 'Sign in'} onPress={handleLogin} disabled={submitting} />
       <View style={styles.linksRow}>
         <TouchableOpacity onPress={() => onMode('register')}>

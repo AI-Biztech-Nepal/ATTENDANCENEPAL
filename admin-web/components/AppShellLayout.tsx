@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 import { PageTitleProvider, usePageTitle } from '@/lib/pageTitle';
+import { isDeactivated } from '@/lib/deactivated';
 import Sidebar from './Sidebar';
 import TopBar from './TopBar';
 import ConfigWarning from './ConfigWarning';
@@ -43,11 +44,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
         router.replace('/login');
         return;
       }
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role, full_name')
-        .eq('id', data.session.user.id)
-        .single();
+      // A leaver can read nothing, their own profile included: asked alongside it, and looked at first.
+      const [gone, { data: profile }] = await Promise.all([
+        isDeactivated(),
+        supabase.from('profiles').select('role, full_name').eq('id', data.session.user.id).single(),
+      ]);
+      if (gone) {
+        await supabase.auth.signOut();
+        router.replace('/login?deactivated');
+        return;
+      }
       if (!active) return;
       if (profile?.role === 'employee' || !profile) {
         // Employees get their own mobile-first pages, never this dashboard.

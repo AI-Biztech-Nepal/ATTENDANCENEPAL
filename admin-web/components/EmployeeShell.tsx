@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 import { manrope } from '@/lib/fonts';
 import { PageTitleProvider, usePageTitle } from '@/lib/pageTitle';
+import { isDeactivated } from '@/lib/deactivated';
 import { formatTodayLine } from '@/lib/calendar';
 import { nepalTodayIso } from '@/lib/shift';
 import ConfigWarning from './ConfigWarning';
@@ -70,11 +71,16 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
         router.replace('/login');
         return;
       }
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role, employee_id')
-        .eq('id', data.session.user.id)
-        .single();
+      // A leaver can read nothing, their own profile included: asked alongside it, and looked at first.
+      const [gone, { data: profile }] = await Promise.all([
+        isDeactivated(),
+        supabase.from('profiles').select('role, employee_id').eq('id', data.session.user.id).single(),
+      ]);
+      if (gone) {
+        await supabase.auth.signOut();
+        router.replace('/login?deactivated');
+        return;
+      }
       if (!active) return;
       if (!profile || (profile.role !== 'employee' && profile.role !== 'hr')) {
         // Admin has its own dashboard only — HR is also staff, so it gets

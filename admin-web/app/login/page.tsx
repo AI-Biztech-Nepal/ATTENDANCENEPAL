@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 import AuthCard from '@/components/AuthCard';
 import ConfigWarning from '@/components/ConfigWarning';
+import { DEACTIVATED_MESSAGE, isDeactivated } from '@/lib/deactivated';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,6 +27,8 @@ export default function LoginPage() {
       setCheckingSession(false);
       return;
     }
+    // Sent here by one of the app's shells, which has signed them out.
+    if (new URLSearchParams(window.location.search).has('deactivated')) setError(DEACTIVATED_MESSAGE);
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) {
         router.replace('/');
@@ -53,11 +56,18 @@ export default function LoginPage() {
     setError(null);
     setSubmitting(true);
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password });
-    setSubmitting(false);
     if (authError) {
+      setSubmitting(false);
       setError(authError.message);
       return;
     }
+    if (await isDeactivated()) {
+      await supabase.auth.signOut();
+      setSubmitting(false);
+      setError(DEACTIVATED_MESSAGE);
+      return;
+    }
+    setSubmitting(false);
     router.push('/');
   }
 

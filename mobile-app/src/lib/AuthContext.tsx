@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { registerForPushNotifications } from './pushNotifications';
 import { API_BASE } from './accountsApi';
+import { DEACTIVATED_MESSAGE, isDeactivated } from './deactivated';
 import type { Profile } from '../types';
 
 type FullProfile = Profile & {
@@ -20,6 +21,8 @@ type AuthContextValue = {
   /** null while the superadmin allowlist check for this session is in flight. */
   isSuperadmin: boolean | null;
   refreshProfile: () => void;
+  /** Why the app signed the person out by itself, for the sign-in screen; '' otherwise. */
+  signedOutNote: string;
   /** True for the one render right after an interactive sign-in (the user
    * just typed their password) — false for a session restored on cold
    * start. Lets the biometric lock skip itself right after login (already
@@ -38,6 +41,7 @@ const AuthContext = createContext<AuthContextValue>({
   refreshProfile: () => {},
   justSignedIn: false,
   clearJustSignedIn: () => {},
+  signedOutNote: '',
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -47,6 +51,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isSuperadmin, setIsSuperadmin] = useState<boolean | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [justSignedIn, setJustSignedIn] = useState(false);
+  const [signedOutNote, setSignedOutNote] = useState('');
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -65,12 +70,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(null);
       return;
     }
-    supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', session.user.id)
-      .single()
-      .then(({ data }) => setProfile(data as FullProfile));
+    // A leaver can read nothing, their own profile included: asked alongside it, and looked at first.
+    Promise.all([isDeactivated(), supabase.from('profiles').select('*').eq('id', session.user.id).single()]).then(([gone, { data }]) => {
+      if (gone) {
+        setSignedOutNote(DEACTIVATED_MESSAGE);
+        supabase.auth.signOut();
+        return;
+      }
+      setSignedOutNote('');
+      setProfile(data as FullProfile);
+    });
   }, [session, refreshTick]);
 
   // Superadmin is a server-side email allowlist (SUPERADMIN_EMAILS), not a
@@ -113,6 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshProfile: () => setRefreshTick(t => t + 1),
         justSignedIn,
         clearJustSignedIn: () => setJustSignedIn(false),
+        signedOutNote,
       }}
     >
       {children}

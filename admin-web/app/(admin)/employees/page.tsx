@@ -8,7 +8,6 @@ import Badge from '@/components/Badge';
 import DatePicker from '@/components/DatePicker';
 import PhotoCropModal from '@/components/PhotoCropModal';
 import { useConfirm } from '@/components/ConfirmDialog';
-import { useToast } from '@/components/Toast';
 import HorizontalScrollButtons from '@/components/HorizontalScrollButtons';
 import AnchoredPopover from '@/components/AnchoredPopover';
 import { formatAdDate } from '@/lib/calendar';
@@ -19,7 +18,6 @@ import { usePageTitle } from '@/lib/pageTitle';
 import { useCompanyName } from '@/lib/companyName';
 import { fetchAll } from '@/lib/leaveBalance';
 import { downloadExcel } from '@/components/TableExportBar';
-import { DOCUMENTS_BUCKET } from '@/lib/employeeDocuments';
 import type { SettlementStatus } from '@/lib/employeeSeparation';
 import {
   EMPLOYMENT_STATUS_LABEL,
@@ -119,7 +117,6 @@ export default function EmployeesPage() {
 
 function EmployeesView() {
   const confirm = useConfirm();
-  const toast = useToast();
   const { system } = useCalendarSystem();
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -206,17 +203,6 @@ function EmployeesView() {
   const [resetResult, setResetResult] = useState<string | null>(null);
 
   const [loginEmailByEmployee, setLoginEmailByEmployee] = useState<Record<string, string>>({});
-
-  // Permanently deleting an employee (not just the normal "Remove", which
-  // is deliberately blocked once real history exists) needs its own,
-  // heavier confirmation — typing the name back, not a single OK click —
-  // since it erases attendance/payroll/task/leave history with no undo.
-  const [forceDeleteEmployee, setForceDeleteEmployee] = useState<Employee | null>(null);
-  const [forceDeleteConfirmText, setForceDeleteConfirmText] = useState('');
-  // Why the confirmation opened, when it was not a former employee being removed (see handleDelete).
-  const [forceDeleteNote, setForceDeleteNote] = useState<string | null>(null);
-  const [forceDeleting, setForceDeleting] = useState(false);
-  const [forceDeleteError, setForceDeleteError] = useState<string | null>(null);
 
   // Marking someone resigned (or, for someone already resigned, correcting
   // the date) needs a date field — the old flow just stamped "today", which
@@ -578,58 +564,6 @@ function EmployeesView() {
     reload();
   }
 
-  // The stored files an employee's documents point to. They sit in private
-  // storage, which deleting database rows can't reach, so whoever deletes the
-  // employee has to remove the files too. Empty (not an error) until the
-  // documents migration has been run.
-  async function documentPaths(employeeId: string): Promise<string[]> {
-    const { data } = await supabase.from('employee_documents').select('file_path').eq('employee_id', employeeId);
-    return (data ?? []).map(d => d.file_path as string);
-  }
-
-  async function removeDocumentFiles(paths: string[]) {
-    if (paths.length === 0) return;
-    const { error } = await supabase.storage.from(DOCUMENTS_BUCKET).remove(paths);
-    if (error) {
-      alert(`The employee was deleted, but ${paths.length} stored document file(s) could not be removed: ${error.message}`);
-    }
-  }
-
-  async function handleDelete(id: string) {
-    const person = employees.find(e => e.id === id);
-    // Someone who has already left: removing them means erasing everything tied to them, which a plain delete is
-    // refused for whenever they have any history. So it goes straight to the type-the-name confirmation.
-    if (person && person.status !== 'active') {
-      openForceDelete(person);
-      return;
-    }
-    const paths = await documentPaths(id);
-    const message =
-      paths.length > 0
-        ? `Remove this employee? Their ${paths.length} uploaded document${paths.length === 1 ? '' : 's'} will be permanently deleted too.`
-        : 'Remove this employee?';
-    if (!(await confirm(message, { title: 'Remove employee?', confirmLabel: 'Remove', tone: 'danger' }))) return;
-    const { error } = await supabase.from('employees').delete().eq('id', id);
-    if (error) {
-      if (error.code === '23503' && person) {
-        // Still working here, with history: offer to erase it all behind the same confirmation, not a dead end.
-        openForceDelete(
-          person,
-          `${person.name} still works here and has attendance, tasks, shifts, leave or other records tied to them. ` +
-            'If they have left, "Mark Resigned" keeps that history instead of erasing it.'
-        );
-      } else if (error.code === '23503') {
-        alert('Could not remove: this employee has attendance, tasks, shifts, leave, or other records tied to them.');
-      } else {
-        alert(`Could not remove: ${error.message}`);
-      }
-      return;
-    }
-    await removeDocumentFiles(paths);
-    toast.show('Employee removed');
-    reload();
-  }
-
   function openResignModal(emp: Employee) {
     setResignEmployee(emp);
     setResignDate(emp.resigned_at ?? new Date().toISOString().slice(0, 10));
@@ -673,38 +607,12 @@ function EmployeesView() {
   }
 
   async function handleRestore(emp: Employee) {
-    if (!(await confirm(`Restore ${emp.name} to active? They'll show up in active views again.`, { title: 'Restore employee?', confirmLabel: 'Restore' }))) return;
+    if (!(await confirm(`Restore ${emp.name} to active? They'll show up in active views and can sign in again.`, { title: 'Restore employee?', confirmLabel: 'Restore' }))) return;
     const { error } = await supabase
       .from('employees')
       .update({ status: 'active', resigned_at: null, ...('employment_status' in emp ? { employment_status: 'active' } : {}) })
       .eq('id', emp.id);
     if (error) alert(`Could not update: ${error.message}`);
-    reload();
-  }
-
-  function openForceDelete(emp: Employee, note: string | null = null) {
-    setForceDeleteEmployee(emp);
-    setForceDeleteNote(note);
-    setForceDeleteConfirmText('');
-    setForceDeleteError(null);
-  }
-
-  async function handleForceDelete() {
-    if (!forceDeleteEmployee) return;
-    setForceDeleting(true);
-    setForceDeleteError(null);
-    // Looked up first: once the employee is gone there is nothing left to find them by.
-    const paths = await documentPaths(forceDeleteEmployee.id);
-    const { error } = await supabase.rpc('admin_force_delete_employee', { p_employee_id: forceDeleteEmployee.id });
-    if (error) {
-      setForceDeleting(false);
-      setForceDeleteError(error.message);
-      return;
-    }
-    await removeDocumentFiles(paths);
-    setForceDeleting(false);
-    setForceDeleteEmployee(null);
-    toast.show('Employee removed');
     reload();
   }
 
@@ -1644,7 +1552,6 @@ function EmployeesView() {
                       onClick={() => openResignModal(emp)}
                     />
                   )}
-                  <ActionTile icon={<TrashIcon className="h-4 w-4" />} label="Remove" tone="critical" onClick={() => handleDelete(emp.id)} />
                   {emp.status !== 'active' && (
                     <>
                       <ActionTile
@@ -1903,18 +1810,6 @@ function EmployeesView() {
                               Mark Resigned
                             </button>
                           )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              handleDelete(emp.id);
-                              setActiveMenuId(null);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-critical transition-colors hover:bg-critical/10"
-                          >
-                            <TrashIcon className="h-4 w-4" />
-                            Remove
-                          </button>
 
                           {emp.status !== 'active' && (
                             <>
@@ -2327,58 +2222,6 @@ function EmployeesView() {
         </div>
       )}
 
-      {forceDeleteEmployee && (
-        <div
-          className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setForceDeleteEmployee(null)}
-        >
-          <div className="w-full max-w-md rounded-xl border-2 border-critical/30 bg-white p-6 shadow-lg" onClick={e => e.stopPropagation()}>
-            <div className="mb-3 flex items-center gap-2">
-              <AlertIcon className="h-5 w-5 shrink-0 text-critical" />
-              <h3 className="text-lg font-semibold text-ink">Permanently delete {forceDeleteEmployee.name}?</h3>
-            </div>
-            {forceDeleteNote && (
-              <p className="mb-3 rounded-lg border border-warning/30 bg-warning-bg px-3 py-2 text-sm text-warning-text" role="status">
-                {forceDeleteNote}
-              </p>
-            )}
-            <p className="mb-4 text-sm text-slate-600">
-              This erases their attendance logs, payroll history, tasks, leave requests, corrections, shifts and roster, CV entries, exit
-              records, and uploaded documents — everything, not just their profile.{' '}
-              <span className="font-semibold text-critical">There is no undo.</span> Their sign-in account (if any) is kept but unlinked,
-              not deleted.
-            </p>
-            <label className="mb-1 block text-xs font-medium text-slate-600">
-              Type <span className="font-mono font-semibold text-ink">{forceDeleteEmployee.name}</span> to confirm
-            </label>
-            <input
-              autoFocus
-              value={forceDeleteConfirmText}
-              onChange={e => setForceDeleteConfirmText(e.target.value)}
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-critical/30"
-            />
-            {forceDeleteError && <p className="mt-3 text-sm text-critical">{forceDeleteError}</p>}
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setForceDeleteEmployee(null)}
-                className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleForceDelete}
-                disabled={forceDeleting || forceDeleteConfirmText !== forceDeleteEmployee.name}
-                className="rounded-lg bg-critical px-4 py-2 text-sm font-semibold text-white hover:bg-critical/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {forceDeleting ? 'Deleting…' : 'Permanently delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {resignEmployee && (
         <div
           className="fixed inset-0 z-10 flex items-center justify-center bg-black/40 p-4"
@@ -2390,7 +2233,7 @@ function EmployeesView() {
             </h3>
             <p className="mb-4 text-sm text-slate-600">
               {resignEmployee.status === 'active'
-                ? "They'll be removed from active views but their history is kept."
+                ? `They'll be removed from active views but their history is kept. Their login stops working ${resignReason === 'terminated' ? 'on' : 'after'} the last working date.`
                 : 'Update the date their employment ended.'}
             </p>
             {resignEmployee.status === 'active' && (
@@ -2407,7 +2250,7 @@ function EmployeesView() {
               </>
             )}
             <label className="mb-1 block text-xs font-medium text-slate-600">
-              {resignReason === 'terminated' ? 'Last working date' : 'Resignation date'}
+              Last working date
             </label>
             <DatePicker value={resignDate} onChange={setResignDate} />
             {resignError && <p className="mt-3 text-sm text-critical">{resignError}</p>}
@@ -2467,7 +2310,7 @@ const ACTION_TILE_TONES = {
   critical: 'border-critical/30 bg-critical-bg text-critical-text hover:bg-critical-bg/70',
 } as const;
 
-// A per-row action ("Reset password", "Mark Resigned", "Remove") as a small
+// A per-row action ("Reset password", "Mark Resigned", "Restore") as a small
 // icon-over-label tile instead of an inline text link — up to three sit
 // side by side in a 3-column grid, easier to scan and tap than a run of
 // underlined links.
@@ -2594,22 +2437,6 @@ function RestoreIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3 12a9 9 0 1 0 3-6.7M3 3v5h5" />
-    </svg>
-  );
-}
-
-function TrashIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
-    </svg>
-  );
-}
-
-function AlertIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className}>
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
     </svg>
   );
 }

@@ -7,7 +7,6 @@ import type { Branch, Department, Employee, Gender, Profile, Shift } from '../ty
 import { resolveShift, formatShiftHours } from '../lib/shift';
 import { fetchAll } from '../lib/leaveBalance';
 import { useCompanyName } from '../lib/useCompanyName';
-import { useToast } from '../components/Toast';
 import { colors } from '../theme';
 import Badge from '../components/Badge';
 import DatePicker from '../components/DatePicker';
@@ -16,7 +15,6 @@ import { createLogin, fetchAccounts, resetPassword, updateLoginEmail } from '../
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { fetchCompanyName } from '../lib/payrollFormat';
 import { EMPLOYMENT_STATUS_LABEL, EMPLOYMENT_TYPES, STATUS_TONE, effectiveStatus, employmentTypeLabel, withKnownColumns, type EmploymentStatus } from '../lib/employeeProfile';
-import { DOCUMENTS_BUCKET } from '../lib/employeeDocuments';
 import type { SettlementStatus } from '../lib/employeeSeparation';
 import { directoryCsv, directoryHtml, directoryRows, shareTextFile, sharePdf } from '../lib/directoryExport';
 import { Button, Choice, Sheet, confirmAsync, notify } from '../components/hr/HrKit';
@@ -92,12 +90,6 @@ export default function EmployeesScreen({ route, navigation }: any) {
   const [resetError, setResetError] = useState<string | null>(null);
   const [resetResult, setResetResult] = useState<string | null>(null);
 
-  const [forceDeleteEmployee, setForceDeleteEmployee] = useState<Employee | null>(null);
-  // Why the confirmation opened, when it was not a former employee being removed (see handleRemove).
-  const [forceDeleteNote, setForceDeleteNote] = useState<string | null>(null);
-  const [forceDeleteConfirmText, setForceDeleteConfirmText] = useState('');
-  const [forceDeleting, setForceDeleting] = useState(false);
-  const [forceDeleteError, setForceDeleteError] = useState<string | null>(null);
 
   const [resignEmployee, setResignEmployee] = useState<Employee | null>(null);
   const [resignDate, setResignDate] = useState('');
@@ -109,7 +101,6 @@ export default function EmployeesScreen({ route, navigation }: any) {
 
   const { system } = useCalendarSystem();
   const companyName = useCompanyName();
-  const toast = useToast();
   const [moreFilters, setMoreFilters] = useState(NO_FILTERS);
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(false);
   // Where each leaver (or person serving notice) stands on their final settlement.
@@ -341,56 +332,12 @@ export default function EmployeesScreen({ route, navigation }: any) {
     reload();
   }
   async function handleRestore(emp: Employee) {
-    if (!(await confirmAsync('Restore', `Restore ${emp.name} to active? They'll show up in active views again.`, 'Restore'))) return;
+    if (!(await confirmAsync('Restore', `Restore ${emp.name} to active? They'll show up in active views and can sign in again.`, 'Restore'))) return;
     const { error } = await supabase
       .from('employees')
       .update({ status: 'active', resigned_at: null, ...('employment_status' in emp ? { employment_status: 'active' } : {}) })
       .eq('id', emp.id);
     if (error) notify('Could not update', error.message);
-    reload();
-  }
-
-  // The stored files an employee's documents point to. They sit in private storage, which
-  // deleting database rows can't reach, so whoever deletes the employee has to remove the
-  // files too. Empty (not an error) until the documents migration has been run.
-  async function documentPaths(employeeId: string): Promise<string[]> {
-    const { data } = await supabase.from('employee_documents').select('file_path').eq('employee_id', employeeId);
-    return (data ?? []).map(d => d.file_path as string);
-  }
-  async function removeDocumentFiles(paths: string[]) {
-    if (paths.length === 0) return;
-    const { error } = await supabase.storage.from(DOCUMENTS_BUCKET).remove(paths);
-    if (error) notify('Some files were left behind', `The employee was deleted, but ${paths.length} stored document file(s) could not be removed: ${error.message}`);
-  }
-
-  async function handleRemove(emp: Employee) {
-    // Someone who has already left: removing them means erasing everything tied to them, which a plain delete is
-    // refused for whenever they have any history. So it goes straight to the type-the-name confirmation.
-    if (emp.status !== 'active') {
-      openForceDelete(emp);
-      return;
-    }
-    const paths = await documentPaths(emp.id);
-    const message =
-      paths.length > 0
-        ? `Remove ${emp.name}? Their ${paths.length} uploaded document${paths.length === 1 ? '' : 's'} will be permanently deleted too.`
-        : `Remove ${emp.name}?`;
-    if (!(await confirmAsync('Remove employee', message, 'Remove', true))) return;
-    const { error } = await supabase.from('employees').delete().eq('id', emp.id);
-    if (error) {
-      if (error.code === '23503') {
-        // Still working here, with history: offer to erase it all behind the same confirmation, not a dead end.
-        openForceDelete(
-          emp,
-          `${emp.name} still works here and has attendance, tasks, shifts, leave or other records tied to them. If they have left, "Mark Resigned" keeps that history instead of erasing it.`
-        );
-      } else {
-        notify('Could not remove', error.message);
-      }
-      return;
-    }
-    await removeDocumentFiles(paths);
-    toast.show('Employee removed');
     reload();
   }
 
@@ -511,31 +458,6 @@ export default function EmployeesScreen({ route, navigation }: any) {
       return;
     }
     setResetResult(resetPasswordValue);
-  }
-
-  function openForceDelete(emp: Employee, note: string | null = null) {
-    setForceDeleteEmployee(emp);
-    setForceDeleteNote(note);
-    setForceDeleteConfirmText('');
-    setForceDeleteError(null);
-  }
-  async function handleForceDelete() {
-    if (!forceDeleteEmployee) return;
-    setForceDeleting(true);
-    setForceDeleteError(null);
-    // Looked up first: once the employee is gone there is nothing left to find them by.
-    const paths = await documentPaths(forceDeleteEmployee.id);
-    const { error } = await supabase.rpc('admin_force_delete_employee', { p_employee_id: forceDeleteEmployee.id });
-    if (error) {
-      setForceDeleting(false);
-      setForceDeleteError(error.message);
-      return;
-    }
-    await removeDocumentFiles(paths);
-    setForceDeleting(false);
-    setForceDeleteEmployee(null);
-    toast.show('Employee removed');
-    reload();
   }
 
   if (loading) {
@@ -717,9 +639,6 @@ export default function EmployeesScreen({ route, navigation }: any) {
                     <Text style={[styles.actionText, { color: colors.accent }]}>Restore</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity style={[styles.actionTile, styles.actionCritical]} onPress={() => handleRemove(item)}>
-                  <Text style={[styles.actionText, { color: colors.criticalText }]}>Remove</Text>
-                </TouchableOpacity>
                 {item.status !== 'active' && (
                   <>
                     <TouchableOpacity style={[styles.actionTile, styles.actionWarning]} onPress={() => openResignModal(item)}>
@@ -999,37 +918,6 @@ export default function EmployeesScreen({ route, navigation }: any) {
         </TouchableOpacity>
       </Modal>
 
-      {/* Force delete modal */}
-      <Modal visible={!!forceDeleteEmployee} transparent animationType="fade" onRequestClose={() => setForceDeleteEmployee(null)}>
-        <TouchableOpacity style={styles.modalBackdropCenter} activeOpacity={1} onPress={() => setForceDeleteEmployee(null)}>
-          <TouchableOpacity activeOpacity={1} style={[styles.formSheet, { borderWidth: 2, borderColor: colors.criticalBg }]}>
-            <Text style={[styles.formTitle, { color: colors.criticalText }]}>Permanently delete {forceDeleteEmployee?.name}?</Text>
-            {!!forceDeleteNote && <Text style={[styles.hint, { color: colors.warningText, fontWeight: '600' }]}>{forceDeleteNote}</Text>}
-            <Text style={styles.hint}>
-              This erases their attendance logs, payroll history, tasks, leave requests, corrections, shifts and roster, CV entries, exit records and documents — everything, not just
-              their profile. There is no undo. Their sign-in account (if any) is kept but unlinked, not deleted.
-            </Text>
-            <Text style={styles.label}>
-              Type <Text style={{ fontWeight: '700', color: colors.ink }}>{forceDeleteEmployee?.name}</Text> to confirm
-            </Text>
-            <TextInput style={styles.input} value={forceDeleteConfirmText} onChangeText={setForceDeleteConfirmText} autoFocus />
-            {forceDeleteError && <Text style={styles.errorText}>{forceDeleteError}</Text>}
-            <View style={styles.formActions}>
-              <TouchableOpacity onPress={() => setForceDeleteEmployee(null)} style={styles.cancelBtn}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleForceDelete}
-                disabled={forceDeleting || forceDeleteConfirmText !== forceDeleteEmployee?.name}
-                style={[styles.saveModalBtn, { backgroundColor: colors.critical, opacity: forceDeleteConfirmText !== forceDeleteEmployee?.name ? 0.5 : 1 }]}
-              >
-                <Text style={styles.saveModalBtnText}>{forceDeleting ? 'Deleting…' : 'Permanently delete'}</Text>
-              </TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-
       {/* More filters: outlet, designation, employment type, status */}
       <Sheet visible={moreFiltersOpen} title="Filters" subtitle="Applied on top of the department / view you picked." onClose={() => setMoreFiltersOpen(false)} closeLabel="Close" onSubmit={() => setMoreFilters(NO_FILTERS)} submitLabel="Clear all">
         <Choice
@@ -1080,12 +968,12 @@ export default function EmployeesScreen({ route, navigation }: any) {
         <TouchableOpacity style={styles.modalBackdropCenter} activeOpacity={1} onPress={() => setResignEmployee(null)}>
           <TouchableOpacity activeOpacity={1} style={styles.formSheet}>
             <Text style={styles.formTitle}>
-              {resignEmployee?.status === 'active' ? `Mark ${resignEmployee?.name} as resigned?` : `Resignation date for ${resignEmployee?.name}`}
+              {resignEmployee?.status === 'active' ? `Mark ${resignEmployee?.name} as leaving?` : `Last working date for ${resignEmployee?.name}`}
             </Text>
             <Text style={styles.hint}>
               {resignEmployee?.status === 'active'
-                ? "They'll be removed from active views but their history is kept."
-                : 'Update the date their resignation takes effect.'}
+                ? `They'll be removed from active views but their history is kept. Their login stops working ${resignReason === 'terminated' ? 'on' : 'after'} the last working date.`
+                : 'Update the date their employment ended.'}
             </Text>
             <Text style={styles.label}>Reason</Text>
             <View style={styles.chipsRow}>
@@ -1095,7 +983,7 @@ export default function EmployeesScreen({ route, navigation }: any) {
                 </TouchableOpacity>
               ))}
             </View>
-            <Text style={styles.label}>{resignReason === 'terminated' ? 'Last working date' : 'Resignation date'}</Text>
+            <Text style={styles.label}>Last working date</Text>
             <DatePicker value={resignDate} onChange={setResignDate} />
             {resignError && <Text style={styles.errorText}>{resignError}</Text>}
             <View style={styles.formActions}>
@@ -1108,7 +996,7 @@ export default function EmployeesScreen({ route, navigation }: any) {
                 style={[styles.saveModalBtn, { backgroundColor: colors.critical, opacity: resigning || !resignDate ? 0.5 : 1 }]}
               >
                 <Text style={styles.saveModalBtnText}>
-                  {resigning ? 'Saving…' : resignEmployee?.status === 'active' ? 'Mark resigned' : 'Save date'}
+                  {resigning ? 'Saving…' : resignEmployee?.status === 'active' ? (resignReason === 'terminated' ? 'Mark terminated' : 'Mark resigned') : 'Save date'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1184,7 +1072,6 @@ const styles = StyleSheet.create({
   actionTile: { flexDirection: 'row', gap: 3, alignItems: 'center', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, borderWidth: 1 },
   actionAccent: { backgroundColor: colors.accentLight, borderColor: colors.accent },
   actionWarning: { backgroundColor: colors.warningBg, borderColor: colors.warning },
-  actionCritical: { backgroundColor: colors.criticalBg, borderColor: colors.critical },
   actionText: { fontSize: 11, fontWeight: '700' },
   empty: { textAlign: 'center', marginTop: 40, color: colors.slate400 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'flex-end' },

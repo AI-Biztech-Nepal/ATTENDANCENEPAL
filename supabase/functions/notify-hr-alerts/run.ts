@@ -180,7 +180,12 @@ async function handleCompany(
   // Everyone who sees the bell on the website: the company's admin and HR logins.
   const { data: admins, error: adminsError } = await supabase.from('profiles').select('id').eq('company_id', companyId).in('role', ['admin', 'hr']);
   if (adminsError) throw adminsError;
-  const userIds: string[] = (admins ?? []).map((a: { id: string }) => a.id);
+  // Not someone who has left (20261201300000_leavers.sql). Until that file is run the question fails and everyone is kept.
+  const userIds: string[] = [];
+  for (const a of (admins ?? []) as { id: string }[]) {
+    const { data: gone } = await supabase.rpc('login_deactivated', { p_user: a.id });
+    if (gone !== true) userIds.push(a.id);
+  }
   result.recipients = userIds.length;
   if (userIds.length === 0) return;
 
