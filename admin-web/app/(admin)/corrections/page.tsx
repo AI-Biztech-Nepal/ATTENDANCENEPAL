@@ -24,10 +24,9 @@ function punchHhmm(iso: string) {
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-/** First day of the current month, 'YYYY-MM-DD' (AD). */
+/** First day of the current month in Nepal, 'YYYY-MM-DD' (AD). */
 function startOfThisMonthIso() {
-  const d = new Date();
-  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString().slice(0, 10);
+  return `${nepalTodayIso().slice(0, 8)}01`;
 }
 
 type EmptyDay = { employeeId: string; employeeName: string; date: string; existing: string; missing: 'Check In' | 'Check Out' };
@@ -72,8 +71,10 @@ export default function CorrectionsPage() {
     // 1000-row cap on a plain select() well before month-end, which silently
     // truncates rather than erroring — some real incomplete entries would
     // just never show up on this worklist. fetchAll pages through every row.
+    // From Nepal midnight on the 1st: by UTC date it began at 05:45.
+    const since = new Date(nepalDateTimeToUtcMs(startOfThisMonthIso(), '00:00')).toISOString();
     fetchAll<AttendanceLog>((a, b) =>
-      supabase.from('attendance_logs').select(ATTENDANCE_LOG_COLUMNS).gte('punch_time', `${startOfThisMonthIso()}T00:00:00Z`).range(a, b)
+      supabase.from('attendance_logs').select(ATTENDANCE_LOG_COLUMNS).gte('punch_time', since).range(a, b)
     ).then(logs => setLogs(logs));
   }
   useEffect(reload, []);
