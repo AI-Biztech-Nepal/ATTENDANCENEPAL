@@ -156,6 +156,11 @@ function Kpis() {
             Roles and targets
           </Link>
         )}
+        {isAdmin && (
+          <Link href={`/kpis/reviewers?date=${start}`} className="inline-flex min-h-[44px] items-center rounded-[10px] border border-teal-700 bg-white px-[18px] text-sm font-extrabold text-teal-700 hover:bg-teal-50">
+            Who reviewed whom
+          </Link>
+        )}
       </div>
 
 

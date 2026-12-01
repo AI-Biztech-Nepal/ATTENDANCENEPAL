@@ -91,4 +91,4 @@ export function summariseReport(items: FeedbackItem[]): Report {
 export const feedbackCount = (n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'} of feedback`;
 
 /** Newest first: by the day it was given, then as the database gave them (they come newest first already). */
-export const newestFirst = (items: FeedbackItem[]) => [...items].sort((a, b) => (a.given_on < b.given_on ? 1 : a.given_on > b.given_on ? -1 : 0));
+export const newestFirst = <T extends FeedbackItem>(items: T[]) => [...items].sort((a, b) => (a.given_on < b.given_on ? 1 : a.given_on > b.given_on ? -1 : 0));

@@ -114,6 +114,46 @@ export function useFeedbackAbout(employeeId: string, start: string, end: string,
   return done && done.key === key ? { loading: false, items: done.items, error: done.error, namesError: done.namesError } : { loading: true, items: [], error: '', namesError: '' };
 }
 
+/** One piece of colleague feedback with who it is about and who gave it (null: no name on file), for "Who reviewed whom". */
+export type ReviewPair = FeedbackItem & { subject_id: string };
+
+/** Every piece of colleague feedback given in the company between two days, newest first, with who gave each (admin / HR can
+ * read the table; the page itself is for the admin). */
+export function useAllFeedback(start: string, end: string, enabled = true): Omit<FeedbackRead, 'items'> & { items: ReviewPair[] } {
+  const key = `${start}|${end}`;
+  const [done, setDone] = useState<{ key: string; items: ReviewPair[]; error: string; namesError: string } | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    fetchAllChecked<ItemRow & { subject_id: string }>(
+      (a, b) =>
+        supabase
+          .from('colleague_feedback')
+          .select('id, subject_id, relation, rating, comment, given_on')
+          .gte('given_on', start)
+          .lte('given_on', end)
+          .order('given_on', { ascending: false })
+          .order('id', { ascending: true })
+          .range(a, b),
+      WHAT,
+      MIGRATION.reviews
+    ).then(async ({ rows, error }) => {
+      const named = error ? { names: new Map<string, string>(), error: '' } : await readNames('colleague_feedback_givers', rows.map(r => r.id));
+      const items = newestFirst(rows.map(r => ({ ...toItem(r, named.names), subject_id: r.subject_id })));
+      if (live) setDone({ key, items, error, namesError: named.error });
+    });
+    return () => {
+      live = false;
+    };
+    // `key` carries every value used here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled]);
+
+  if (!enabled) return { loading: false, items: [], error: '', namesError: '' };
+  return done && done.key === key ? { loading: false, items: done.items, error: done.error, namesError: done.namesError } : { loading: true, items: [], error: '', namesError: '' };
+}
+
 /** The feedback given to the signed-in person between two days (my_feedback_received()), with who gave each piece. */
 export function useMyFeedback(start: string, end: string, refresh = 0): FeedbackRead {
   const key = `${start}|${end}|${refresh}`;
