@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, Modal } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { buildWeeklyPatternByEmployee, formatHoursMinutes, nepalTodayIso, type DailyShiftByDate, type WeeklyPatternByEmployee } from '../lib/shift';
+import { addDays, punchRange, buildWeeklyPatternByEmployee, formatHoursMinutes, nepalTodayIso, type DailyShiftByDate, type WeeklyPatternByEmployee } from '../lib/shift';
 import { buildEmployeeDayRows, dailySalaryEarning, type DayDetail } from '../lib/payrollDetail';
 import { fetchMyCompanyWeekOffConfig, weekOffDatesInRange } from '../lib/weekOff';
 import { buildPeriodOptions, currentSystemYearMonth, formatDdMmYyyy, systemPeriod, type CalendarPeriod } from '../lib/calendar';
@@ -115,13 +115,13 @@ export default function MyPayrollScreen() {
 
   useEffect(() => {
     if (!employeeId) return;
-    supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).eq('employee_id', employeeId).gte('work_date', start).lte('work_date', end).then(({ data }) => setSummaries((data as PayrollSummary[]) ?? []));
+    supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', end).then(({ data }) => setSummaries((data as PayrollSummary[]) ?? []));
     supabase
       .from('attendance_logs')
       .select(ATTENDANCE_LOG_COLUMNS)
       .eq('employee_id', employeeId)
-      .gte('punch_time', `${start}T00:00:00Z`)
-      .lte('punch_time', `${end}T23:59:59Z`)
+      .gte('punch_time', punchRange(start, end).since)
+      .lt('punch_time', punchRange(start, end).before)
       .then(({ data }) => setLogs((data as AttendanceLog[]) ?? []));
   }, [employeeId, start, end]);
 
@@ -134,7 +134,7 @@ export default function MyPayrollScreen() {
       .from('attendance_logs')
       .select(ATTENDANCE_LOG_COLUMNS)
       .eq('employee_id', employeeId)
-      .gte('punch_time', `${from}T00:00:00Z`)
+      .gte('punch_time', punchRange(from, today).since)
       .then(({ data }) => setLifetimeLogs((data as AttendanceLog[]) ?? []));
     supabase.from('employee_daily_shifts').select('work_date, shift_id').eq('employee_id', employeeId).gte('work_date', from).lte('work_date', today).then(({ data }) => setDailyShiftRows((data as any) ?? []));
     supabase.from('company_holidays').select('*').gte('holiday_date', from).lte('holiday_date', today).then(({ data }) => setHolidays((data as CompanyHoliday[]) ?? []));

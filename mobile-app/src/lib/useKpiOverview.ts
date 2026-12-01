@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { fetchAllChecked } from './kpiLoad';
 import { fetchMyCompanyWeekOffConfig } from './weekOff';
-import { nepalTodayIso } from './shift';
+import { punchRange, nepalTodayIso } from './shift';
 import { computeAttendanceKpis, type AttendanceKpi } from './kpi';
 import { addDays } from './taskClock';
 import { ATTENDANCE_LOG_COLUMNS, PAYROLL_SUMMARY_COLUMNS } from '../types';
@@ -57,12 +57,12 @@ export async function fetchKpiBase(employeeId?: string): Promise<{ base: KpiBase
 }
 
 /** The rows the Payroll report reads for the month `start`..`end` (AD date keys), for everyone or for one
- * person. Punches are fetched a day either side because a Nepal-local day starts at 18:15 UTC the evening
- * before, and an overnight shift ends the morning after. */
+ * person. Punches, saved days and the roster start the day before, and punches run to the day after: see
+ * punchRange(). */
 export async function fetchKpiMonth(start: string, end: string, employeeId?: string): Promise<KpiMonthData> {
   const [summaries, logs, dailyShiftRows, holidays, leave] = await Promise.all([
     fetchAllChecked<PayrollSummary>((a, b) => {
-      let q = supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', start).lte('work_date', end);
+      let q = supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', addDays(start, -1)).lte('work_date', end);
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
     }, 'the payroll days'),
@@ -70,13 +70,13 @@ export async function fetchKpiMonth(start: string, end: string, employeeId?: str
       let q = supabase
         .from('attendance_logs')
         .select(ATTENDANCE_LOG_COLUMNS)
-        .gte('punch_time', `${addDays(start, -1)}T00:00:00Z`)
-        .lte('punch_time', `${addDays(end, 1)}T23:59:59Z`);
+        .gte('punch_time', punchRange(start, end).since)
+        .lt('punch_time', punchRange(start, end).before);
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
     }, 'the check-ins'),
     fetchAllChecked<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) => {
-      let q = supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', start).lte('work_date', end);
+      let q = supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(start, -1)).lte('work_date', end);
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
     }, 'the daily shifts'),

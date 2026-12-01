@@ -3,7 +3,7 @@
 // same things. Plain code with no network, so it can be tested on its own.
 
 import {
-  applyOvernightShiftCorrection, buildWeeklyPatternByEmployee, dedupePunches, dropPunchesClaimedBySummaries, isDeletedDay, isWeekOff,
+  addDays, applyOvernightShiftCorrection, buildWeeklyPatternByEmployee, dedupePunches, dropPunchesClaimedBySummaries, isDeletedDay, isWeekOff,
   nepalDateKey, nepalDateTimeToUtcMs, punchMinuteOfDay, resolveShiftForDate, selectDayPunches, withoutSupersededSummaries, type DailyShiftByDate, type ResolvedShift,
 } from './shift';
 import { holidayDatesByGender, weekOffDatesByGender } from './weekOff';
@@ -31,12 +31,6 @@ export type RegisterRow = {
   checkOut: Recorded | null;
   /** Typed times on the day that are neither its check-in nor its check-out, so they can still be seen and taken back. */
   others: Recorded[];
-};
-
-export const addDays = (date: string, n: number) => {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
 };
 
 const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));

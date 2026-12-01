@@ -27,6 +27,8 @@ import {
   resolveShiftForDate,
   type DailyShiftByDate,
   type ResolvedShift,
+  addDays,
+  punchRange,
 } from '@/lib/shift';
 import { fetchMyCompanyWeekOffConfig, holidayDatesByGender, leaveDatesByEmployee, weekOffDatesByGender } from '@/lib/weekOff';
 import { fetchAll, fetchLeavePolicy, leavePolicyActive } from '@/lib/leaveBalance';
@@ -544,18 +546,18 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       // someone hands out). fetchAll pages through every row instead (same
       // fix already applied in leaveBalance.ts for the same three tables).
       fetchAll<PayrollSummary>((a, b) =>
-        supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', from).lte('work_date', to).range(a, b)
+        supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', addDays(from, -1)).lte('work_date', to).range(a, b)
       ),
       fetchAll<AttendanceLog>((a, b) =>
         supabase
           .from('attendance_logs')
           .select(ATTENDANCE_LOG_COLUMNS)
-          .gte('punch_time', `${from}T00:00:00Z`)
-          .lte('punch_time', `${to}T23:59:59Z`)
+          .gte('punch_time', punchRange(from, to).since)
+          .lt('punch_time', punchRange(from, to).before)
           .range(a, b)
       ),
       fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', from).lte('work_date', to).range(a, b)
+        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(from, -1)).lte('work_date', to).range(a, b)
       ),
       supabase.from('company_holidays').select('*').gte('holiday_date', from).lte('holiday_date', to),
       supabase.from('leave_requests').select('*').eq('status', 'approved').lte('start_date', to).gte('end_date', from),

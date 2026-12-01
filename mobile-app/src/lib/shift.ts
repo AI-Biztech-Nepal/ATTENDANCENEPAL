@@ -354,6 +354,27 @@ export function nepalDateTimeToUtcMs(dateKey: string, time: string): number {
   return Date.UTC(y, m - 1, d, hh, mm) - NEPAL_OFFSET_MINUTES * 60000;
 }
 
+/** `date` ("YYYY-MM-DD") moved by `days`. */
+export function addDays(date: string, days: number) {
+  const d = new Date(date + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The punches to ask the database for when showing the Nepal days `from`..`to`:
+ * `.gte('punch_time', since).lt('punch_time', before)`. punch_time is a real
+ * instant, so the limits are Nepal midnights — asking by UTC date lost every
+ * punch before 05:45 on the first day. A day more at each end: a night shift
+ * that began the day before owns some of the first morning, and the last day's
+ * night shift ends the morning after. Daily results and the roster are needed
+ * from addDays(from, -1) for the same reason. */
+export function punchRange(from: string, to: string): { since: string; before: string } {
+  return {
+    since: new Date(nepalDateTimeToUtcMs(addDays(from, -1), '00:00')).toISOString(),
+    before: new Date(nepalDateTimeToUtcMs(addDays(to, 2), '00:00')).toISOString(),
+  };
+}
+
 /** Drops from each date's bucket any punch that a saved payroll_summaries row
  * for a DIFFERENT date already used as its check-in or check-out. The server
  * can hand a punch to a neighbouring day — an overnight window, or a Week Off
@@ -480,27 +501,42 @@ export function applyOvernightShiftCorrection(
   weeklyPattern?: WeeklyPatternByEmployee,
   rangeDates?: string[]
 ): Map<string, AttendanceLog[]> {
+  const resolvedFor = (date: string) =>
+    resolveShiftForDate(employee, shifts, date, dailyShiftByDate, companyWeekOffDates, weeklyPattern);
+
+  // The day before the first one shown. If it was a night shift it may own some
+  // of the first morning, so it is worked out with the others and then dropped.
+  // It counts as worked only with a punch from that evening: a punch that
+  // morning can be the end of the night before it.
+  let eve: string | null = null;
+  let dates = rangeDates;
+  if (rangeDates?.length) {
+    const day = addDays(rangeDates[0], -1);
+    const shift = resolvedFor(day);
+    if (!isWeekOff(shift) && isOvernightShift(shift)) {
+      eve = day;
+      dates = [day, ...rangeDates];
+      const evening = nepalDateTimeToUtcMs(day, shift.start_time) - 4 * 3600000;
+      const own = allLogs.filter(l => nepalDateKey(l.punch_time) === day && Date.parse(l.punch_time) >= evening);
+      if (own.length > 0) byDate.set(day, own);
+      else byDate.delete(day);
+    }
+  }
+
   const punchedDates = new Set(byDate.keys());
   const claimed = new Set<string>();
   const overnightDates = new Set<string>();
 
-  const nextDay = (date: string) => {
-    const d = new Date(date + 'T00:00:00Z');
-    d.setUTCDate(d.getUTCDate() + 1);
-    return d.toISOString().slice(0, 10);
-  };
-  const resolvedFor = (date: string) =>
-    resolveShiftForDate(employee, shifts, date, dailyShiftByDate, companyWeekOffDates, weeklyPattern);
-
   // Rostered overnight-shift dates with no same-date punch — candidates for
   // the next-morning-tap-only rescue described above.
-  const zeroPunchOvernight = (rangeDates ?? []).filter(d => {
+  const zeroPunchOvernight = (dates ?? []).filter(d => {
     if (punchedDates.has(d)) return false;
     const r = resolvedFor(d);
     return !isWeekOff(r) && isOvernightShift(r);
   });
 
-  for (const date of [...punchedDates, ...zeroPunchOvernight]) {
+  // Oldest first, so each night takes its morning before the next day looks.
+  for (const date of [...punchedDates, ...zeroPunchOvernight].sort()) {
     const resolved = resolvedFor(date);
     if (isWeekOff(resolved) || !isOvernightShift(resolved)) continue;
 
@@ -512,24 +548,27 @@ export function applyOvernightShiftCorrection(
     const windowStartMs = nepalDateTimeToUtcMs(date, '00:00');
     const windowEndMs = nepalDateTimeToUtcMs(date, resolved.start_time) + (durationMin + 120) * 60000;
 
+    // A night's window starts at midnight, so it has to leave alone the morning
+    // the night before already took (compute_payroll_summaries() does too).
     const dayLogs = allLogs.filter(l => {
       const t = new Date(l.punch_time).getTime();
-      return t >= windowStartMs && t < windowEndMs;
+      return t >= windowStartMs && t < windowEndMs && !claimed.has(l.id);
     });
 
     if (!punchedDates.has(date)) {
       // A zero-punch duty date: only rescue when the window actually caught a
       // tap AND the day after is a Week Off / out of range, so we can never
       // steal a following working day's own check-in.
-      const next = nextDay(date);
+      const next = addDays(date, 1);
       const nextIsWeekOff = isWeekOff(resolvedFor(next)) || (companyWeekOffDates?.has(next) ?? false);
-      const nextInRange = rangeDates?.includes(next) ?? false;
+      const nextInRange = dates?.includes(next) ?? false;
       if (dayLogs.length === 0 || (nextInRange && !nextIsWeekOff)) continue;
     }
 
     overnightDates.add(date);
     for (const l of dayLogs) claimed.add(l.id);
-    byDate.set(date, dayLogs);
+    if (dayLogs.length > 0) byDate.set(date, dayLogs);
+    else byDate.delete(date);
   }
 
   if (claimed.size > 0) {
@@ -543,5 +582,6 @@ export function applyOvernightShiftCorrection(
     }
   }
 
+  if (eve) byDate.delete(eve);
   return byDate;
 }

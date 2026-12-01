@@ -17,6 +17,8 @@ import {
   resolveShiftForDate,
   type DailyShiftByDate,
   type WeeklyPatternByEmployee,
+  addDays,
+  punchRange,
 } from '../lib/shift';
 import { fetchMyCompanyWeekOffConfig } from '../lib/weekOff';
 import { fetchAll } from '../lib/leaveBalance';
@@ -124,18 +126,18 @@ export default function HistoryScreen() {
       // wrong CSV handed to someone. fetchAll pages through every row
       // instead (same fix already applied on the web side).
       fetchAll<PayrollSummary>((a, b) =>
-        supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', from).lte('work_date', to).range(a, b)
+        supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', addDays(from, -1)).lte('work_date', to).range(a, b)
       ),
       fetchAll<AttendanceLog>((a, b) =>
         supabase
           .from('attendance_logs')
           .select(ATTENDANCE_LOG_COLUMNS)
-          .gte('punch_time', `${from}T00:00:00Z`)
-          .lte('punch_time', `${to}T23:59:59Z`)
+          .gte('punch_time', punchRange(from, to).since)
+          .lt('punch_time', punchRange(from, to).before)
           .range(a, b)
       ),
       fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', from).lte('work_date', to).range(a, b)
+        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(from, -1)).lte('work_date', to).range(a, b)
       ),
     ]).then(([summaries, logs, rosterRows]) => {
       setSummaries(summaries);

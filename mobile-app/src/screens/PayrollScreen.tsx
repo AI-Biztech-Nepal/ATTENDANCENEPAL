@@ -16,6 +16,8 @@ import {
   resolveShiftForDate,
   type DailyShiftByDate,
   type WeeklyPatternByEmployee,
+  addDays,
+  punchRange,
 } from '../lib/shift';
 import { buildEmployeeDayRows } from '../lib/payrollDetail';
 import { fetchStaffSheetConfig } from '../lib/payrollFormat';
@@ -184,20 +186,20 @@ export default function PayrollScreen({ navigation }: any) {
       // silently truncates rather than erroring. fetchAll pages through
       // every row instead (same fix already applied on the web side).
       fetchAll<PayrollSummary>((a, b) =>
-        supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', start).lte('work_date', end).range(a, b)
+        supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', addDays(start, -1)).lte('work_date', end).range(a, b)
       ),
       fetchAll<AttendanceLog>((a, b) =>
         supabase
           .from('attendance_logs')
           .select(ATTENDANCE_LOG_COLUMNS)
-          .gte('punch_time', `${start}T00:00:00Z`)
-          .lte('punch_time', `${end}T23:59:59Z`)
+          .gte('punch_time', punchRange(start, end).since)
+          .lt('punch_time', punchRange(start, end).before)
           .range(a, b)
       ),
       supabase.from('shifts').select('*'),
       supabase.from('employees').select('*').eq('status', 'active'),
       fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', start).lte('work_date', end).range(a, b)
+        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(start, -1)).lte('work_date', end).range(a, b)
       ),
       supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end),
       supabase.from('leave_requests').select('*').eq('status', 'approved').lte('start_date', end).gte('end_date', start),

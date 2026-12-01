@@ -10,7 +10,7 @@ import StatusText from '@/components/StatusText';
 import { ChevronLeftIcon, ChevronRightIcon, PageBody } from '@/components/employee/parts';
 import { buildPeriodOptions, currentSystemYearMonth, formatAdDate, formatDdMmYyyy, systemPeriod, type CalendarPeriod } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
-import { formatHoursMinutes, nepalTodayIso, type DailyShiftByDate, type WeeklyPatternByEmployee } from '@/lib/shift';
+import { addDays, punchRange, formatHoursMinutes, nepalTodayIso, type DailyShiftByDate, type WeeklyPatternByEmployee } from '@/lib/shift';
 import { buildEmployeeDayRows, dailySalaryEarning, type DayDetail, type SalaryMode } from '@/lib/payrollDetail';
 import { fetchMyCompanyWeekOffConfig, holidayDatesInRange, weekOffDatesInRange } from '@/lib/weekOff';
 import { fetchCompanyPayrollFormat } from '@/lib/payrollFormat';
@@ -144,15 +144,15 @@ export default function MyPayrollPage() {
       .from('payroll_summaries')
       .select(PAYROLL_SUMMARY_COLUMNS)
       .eq('employee_id', employeeId)
-      .gte('work_date', start)
+      .gte('work_date', addDays(start, -1))
       .lte('work_date', end)
       .then(({ data }) => setSummaries(data ?? []));
     supabase
       .from('attendance_logs')
       .select(ATTENDANCE_LOG_COLUMNS)
       .eq('employee_id', employeeId)
-      .gte('punch_time', `${start}T00:00:00Z`)
-      .lte('punch_time', `${end}T23:59:59Z`)
+      .gte('punch_time', punchRange(start, end).since)
+      .lt('punch_time', punchRange(start, end).before)
       .then(({ data }) => setLogs(data ?? []));
   }, [employeeId, start, end]);
 
@@ -175,7 +175,7 @@ export default function MyPayrollPage() {
       .from('attendance_logs')
       .select(ATTENDANCE_LOG_COLUMNS)
       .eq('employee_id', employeeId)
-      .gte('punch_time', `${from}T00:00:00Z`)
+      .gte('punch_time', punchRange(from, today).since)
       .then(({ data }) => setLifetimeLogs(data ?? []));
     supabase
       .from('employee_daily_shifts')

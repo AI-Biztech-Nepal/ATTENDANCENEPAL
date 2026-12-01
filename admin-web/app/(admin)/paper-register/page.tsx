@@ -8,10 +8,10 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatAdDate, otherCalendarHint } from '@/lib/calendar';
 import { fetchAllChecked, loadProblem, problemsOf } from '@/lib/kpiLoad';
 import { fetchMyCompanyWeekOffConfig } from '@/lib/weekOff';
-import { nepalDateTimeToUtcMs, nepalTodayIso } from '@/lib/shift';
+import { addDays, nepalTodayIso, nepalDateTimeToUtcMs, punchRange } from '@/lib/shift';
 import { PAYROLL_SUMMARY_COLUMNS, type CompanyHoliday, type PayrollSummary, type Shift } from '@/lib/types';
 import {
-  REGISTER_LOG_COLUMNS, REGISTER_MIGRATION, REGISTER_STAFF_COLUMNS, addDays, buildRegister, checkEntry, parseTime,
+  REGISTER_LOG_COLUMNS, REGISTER_MIGRATION, REGISTER_STAFF_COLUMNS, buildRegister, checkEntry, parseTime,
   type Entry, type Recorded, type RegisterInput, type RegisterLog, type RegisterPerson, type RegisterRow,
 } from '@/lib/paperRegister';
 import DatePicker from '@/components/DatePicker';
@@ -108,7 +108,6 @@ function PaperRegister() {
       return;
     }
     setSaving(true);
-    let stored = false;
     const done: string[] = [];
     const no: Record<string, string> = {};
     for (const { row, entry } of waiting) {
@@ -120,12 +119,8 @@ function PaperRegister() {
         p_next_day: entry.nextDay,
       });
       if (error) no[key(row.person.id)] = /PGRST202|schema cache/i.test(`${error.code} ${error.message}`) ? loadProblem('the paper register', error, REGISTER_MIGRATION) : error.message;
-      else {
-        done.push(key(row.person.id));
-        stored ||= needsStoredResult(row, [entry.checkIn, entry.checkOut]);
-      }
+      else done.push(key(row.person.id));
     }
-    const unworked = stored ? await workOut() : '';
     setTyped(t => Object.fromEntries(Object.entries(t).filter(([k]) => !done.includes(k))));
     setRefused(r => ({ ...r, ...no }));
     const failed = Object.keys(no).length;
@@ -133,8 +128,8 @@ function PaperRegister() {
     if (failed) {
       setBranch('');
       setFind('');
+      setFailure(`${failed} ${failed === 1 ? 'line was' : 'lines were'} not saved. The reason is under the name.`);
     }
-    setFailure([failed ? `${failed} ${failed === 1 ? 'line was' : 'lines were'} not saved. The reason is under the name.` : '', unworked].filter(Boolean).join(' '));
     register.reload();
     setSaving(false);
   }
@@ -145,21 +140,8 @@ function PaperRegister() {
     setFailure('');
     const { error } = await supabase.rpc('remove_register_punch', { p_punch_id: time.removeId });
     if (error) setFailure(`Could not remove it: ${error.message}`);
-    else {
-      setNotice(`Removed ${row.person.name}'s ${time.time}.`);
-      if (needsStoredResult(row, [time.time])) setFailure(await workOut());
-    }
+    else setNotice(`Removed ${row.person.name}'s ${time.time}.`);
     register.reload();
-  }
-
-  /**
-   * The report and payroll pages ask for punches by UTC date, which in Nepal starts at 05:45. A night shift's morning, or a
-   * time before then, can fall outside what they ask for, so those need the day's result stored: the same step as the report's
-   * Recalculate, for this day. Returns what to tell the person if it fails.
-   */
-  async function workOut(): Promise<string> {
-    const { error } = await supabase.rpc('compute_payroll_summaries', { p_work_date: date });
-    return error ? `Saved, but the day's hours were not worked out: press Recalculate in the Attendance report (${error.message}).` : '';
   }
 
   /** Enter moves to the next box instead of saving the sheet. */
@@ -347,8 +329,6 @@ function PaperRegister() {
   );
 }
 
-const needsStoredResult = (row: RegisterRow, times: (string | null)[]) => !!row.night || times.some(t => !!t && t < '05:45');
-
 /** A time already recorded, where it came from, and Remove for a typed one. */
 function OnRecord({ record, onRemove, label }: { record: Recorded; onRemove: () => void; label: string }) {
   return (
@@ -379,14 +359,14 @@ function useRegisterDay(date: string, today: string, enabled: boolean) {
     let live = true;
     const before = addDays(date, -1);
     const after = addDays(date, 1);
-    const from = new Date(nepalDateTimeToUtcMs(before, '00:00')).toISOString();
-    const to = new Date(nepalDateTimeToUtcMs(addDays(after, 1), '00:00')).toISOString();
+    // The punches the report would ask for, for this day.
+    const punches = punchRange(date, date);
     (async () => {
       const [people, shifts, logs, summaries, roster, pattern, holidays, leave, branches, weekOff] = await Promise.all([
         fetchAllChecked<RegisterPerson>((a, b) => supabase.from('employees').select(REGISTER_STAFF_COLUMNS).order('id').range(a, b), 'the employees'),
         fetchAllChecked<Shift>((a, b) => supabase.from('shifts').select('*').order('id').range(a, b), 'the shifts'),
         fetchAllChecked<RegisterLog>(
-          (a, b) => supabase.from('attendance_logs').select(REGISTER_LOG_COLUMNS).gte('punch_time', from).lt('punch_time', to).order('id').range(a, b),
+          (a, b) => supabase.from('attendance_logs').select(REGISTER_LOG_COLUMNS).gte('punch_time', punches.since).lt('punch_time', punches.before).order('id').range(a, b),
           'the paper register',
           REGISTER_MIGRATION
         ),

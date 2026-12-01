@@ -9,6 +9,7 @@ import {
   nepalTodayIso,
   resolveShiftForDate,
   type DailyShiftByDate,
+  punchRange,
 } from './shift';
 import { leaveDatesByEmployee, weekOffDatesByGender } from './weekOff';
 import type { AttendanceLog, CompanyHoliday, Employee, LeaveRequest, PayrollSummary, Shift } from '../types';
@@ -370,24 +371,23 @@ export async function loadLeaveLedgers(opts: {
     // The company's first punch ever, whoever made it — it marks when the company started using the system.
     supabase.from('attendance_logs').select('punch_time').order('punch_time', { ascending: true }).limit(1),
     fetchAll<PayrollSummary>((a, b) =>
-      mine(supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', walkStart).lte('work_date', until)).order('work_date').range(a, b)
+      mine(supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', addDays(walkStart, -1)).lte('work_date', until)).order('work_date').range(a, b)
     ),
-    // A day either side: an overnight duty's tap-out lands on the next date,
-    // and the Kathmandu day starts 5h45m before the UTC one.
+    // Nepal days, one more at each end — see punchRange().
     fetchAll<AttendanceLog>((a, b) =>
       mine(
         supabase
           .from('attendance_logs')
           .select(ATTENDANCE_LOG_COLUMNS)
-          .gte('punch_time', `${addDays(walkStart, -1)}T00:00:00Z`)
-          .lte('punch_time', `${addDays(until, 1)}T23:59:59Z`)
+          .gte('punch_time', punchRange(walkStart, until).since)
+          .lt('punch_time', punchRange(walkStart, until).before)
       )
         .order('punch_time')
         .range(a, b)
     ),
     supabase.from('shifts').select('*'),
     fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-      mine(supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', walkStart).lte('work_date', until)).order('work_date').range(a, b)
+      mine(supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(walkStart, -1)).lte('work_date', until)).order('work_date').range(a, b)
     ),
     supabase.from('company_holidays').select('*').gte('holiday_date', walkStart).lte('holiday_date', until),
     mine(supabase.from('leave_requests').select('*').eq('status', 'approved').lte('start_date', until).gte('end_date', walkStart)),

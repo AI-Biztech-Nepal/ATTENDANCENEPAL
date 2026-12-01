@@ -12,7 +12,7 @@ import HorizontalScrollButtons from '@/components/HorizontalScrollButtons';
 import StatusText from '@/components/StatusText';
 import { buildMonth, formatAdDate, formatDdMmYyyy, todayAnchor, type CalendarAnchor } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
-import { formatHoursMinutes, nepalTodayIso, type DailyShiftByDate, type WeeklyPatternByEmployee } from '@/lib/shift';
+import { addDays, punchRange, formatHoursMinutes, nepalTodayIso, type DailyShiftByDate, type WeeklyPatternByEmployee } from '@/lib/shift';
 import { buildEmployeeDayRows, dailySalaryEarning, type DayDetail, type SalaryMode } from '@/lib/payrollDetail';
 import { fetchMyCompanyWeekOffConfig, holidayDatesInRange, weekOffDatesInRange } from '@/lib/weekOff';
 import { fetchCompanyPayrollFormat } from '@/lib/payrollFormat';
@@ -162,18 +162,18 @@ function PayrollEmployeeDetailView() {
     Promise.all([
       supabase.from('employees').select('*').eq('id', employeeId).single(),
       supabase.from('shifts').select('*'),
-      supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).eq('employee_id', employeeId).gte('work_date', start).lte('work_date', end),
+      supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', end),
       supabase
         .from('attendance_logs')
         .select(ATTENDANCE_LOG_COLUMNS)
         .eq('employee_id', employeeId)
-        .gte('punch_time', `${start}T00:00:00Z`)
-        .lte('punch_time', `${end}T23:59:59Z`),
+        .gte('punch_time', punchRange(start, end).since)
+        .lt('punch_time', punchRange(start, end).before),
       supabase
         .from('employee_daily_shifts')
         .select('work_date, shift_id')
         .eq('employee_id', employeeId)
-        .gte('work_date', start)
+        .gte('work_date', addDays(start, -1))
         .lte('work_date', end),
       supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end),
       supabase.from('leave_requests').select('*').eq('employee_id', employeeId).eq('status', 'approved').lte('start_date', end).gte('end_date', start),
