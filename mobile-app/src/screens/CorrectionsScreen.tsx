@@ -9,7 +9,7 @@ import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalDateKey } from '../lib/shift';
 import { usePendingApprovals } from '../lib/PendingApprovals';
 import { needsReason, REASON_NOT_SAVED, reviewedLine } from '../lib/attendanceReasons';
-import { reviewAttendanceRequest } from '../lib/reviewAttendance';
+import { fetchHrOwnEmployeeId, reviewAttendanceRequest } from '../lib/reviewAttendance';
 import { notify } from '../components/hr/HrKit';
 
 const FILTERS = ['All', 'pending', 'approved', 'rejected'] as const;
@@ -37,6 +37,11 @@ export default function CorrectionsScreen({ kind }: { kind?: 'gps' | 'correction
   const [asking, setAsking] = useState<{ id: string; action: 'approve' | 'reject' } | null>(null);
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState('');
+  // An HR's own staff record: they cannot decide its requests.
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   function reload() {
     supabase.from('attendance_correction_requests').select('*').order('created_at', { ascending: false }).then(({ data }) => setRequests((data as CorrectionRequest[]) ?? []));
@@ -98,7 +103,7 @@ export default function CorrectionsScreen({ kind }: { kind?: 'gps' | 'correction
       <FlatList
         data={filtered}
         keyExtractor={item => `${item.kind}-${item.id}`}
-        extraData={[asking, note, noteError, busyId]}
+        extraData={[asking, note, noteError, busyId, ownId]}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16 }}
         ListHeaderComponent={
@@ -149,7 +154,8 @@ export default function CorrectionsScreen({ kind }: { kind?: 'gps' | 'correction
                   <Text style={styles.locationLink}>View location</Text>
                 </TouchableOpacity>
               ) : null}
-              {item.status === 'pending' && asking?.id !== item.id && (
+              {item.status === 'pending' && item.employee_id === ownId && <Text style={styles.waiting}>Someone else has to approve this</Text>}
+              {item.status === 'pending' && item.employee_id !== ownId && asking?.id !== item.id && (
                 <View style={styles.actions}>
                   <TouchableOpacity disabled={busyId === item.id} style={styles.rejectBtn} onPress={() => start(item, 'reject')}>
                     <Text style={styles.rejectText}>Reject</Text>
@@ -218,6 +224,7 @@ const styles = StyleSheet.create({
   locationLink: { fontSize: 13, color: colors.accent, marginTop: 6, fontWeight: '800' },
   reviewed: { fontSize: 12, fontWeight: '700', color: colors.ink, marginTop: 8 },
   reviewNote: { fontWeight: '500', color: colors.slate500 },
+  waiting: { fontSize: 12, fontWeight: '600', color: colors.slate500, marginTop: 10 },
   askLabel: { fontSize: 12, fontWeight: '700', color: colors.ink, marginTop: 12, marginBottom: 6 },
   askInput: { borderWidth: 1, borderColor: colors.slate200, borderRadius: 12, padding: 10, minHeight: 60, fontSize: 14, color: colors.ink, textAlignVertical: 'top' },
   askError: { color: colors.criticalText, fontSize: 12, marginTop: 6 },

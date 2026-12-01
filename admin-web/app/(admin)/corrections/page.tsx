@@ -7,7 +7,7 @@ import Badge from '@/components/Badge';
 import DatePicker from '@/components/DatePicker';
 import ReasonDialog from '@/components/ReasonDialog';
 import { needsReason, REASON_NOT_SAVED, reviewedLine } from '@/lib/attendanceReasons';
-import { reviewAttendanceRequest } from '@/lib/reviewAttendance';
+import { fetchHrOwnEmployeeId, reviewAttendanceRequest } from '@/lib/reviewAttendance';
 import HorizontalScrollButtons from '@/components/HorizontalScrollButtons';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
@@ -54,6 +54,11 @@ export default function CorrectionsPage() {
   const [error, setError] = useState<string | null>(null);
   // A review waiting for its reason.
   const [asking, setAsking] = useState<{ item: UnifiedRequest; action: 'approve' | 'reject' } | null>(null);
+  // An HR's own staff record: they cannot decide its requests.
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   // "Add correction" — admin/HR creating a request on an employee's behalf.
   const [showAdd, setShowAdd] = useState(false);
@@ -287,7 +292,8 @@ export default function CorrectionsPage() {
                     View location
                   </a>
                 )}
-                {item.status === 'pending' && (
+                {item.status === 'pending' && item.employee_id === ownId && <div className="mt-2 text-xs font-medium text-slate-500">Someone else has to approve this</div>}
+                {item.status === 'pending' && item.employee_id !== ownId && (
                   <div className="mt-3 flex gap-2">
                     <button
                       disabled={busyId === item.id}
@@ -370,7 +376,9 @@ export default function CorrectionsPage() {
                     </Badge>
                   </td>
                   <td className="px-5 py-3">
-                    {item.status === 'pending' ? (
+                    {item.status === 'pending' && item.employee_id === ownId ? (
+                      <span className="block min-w-[140px] text-xs text-slate-500">Someone else has to approve this</span>
+                    ) : item.status === 'pending' ? (
                       <div className="flex gap-2">
                         <button
                           disabled={busyId === item.id}

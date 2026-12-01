@@ -58,9 +58,11 @@ function PaperRegister() {
   // A typed time waiting for the reason it is being removed.
   const [removing, setRemoving] = useState<{ row: RegisterRow; time: Recorded } | null>(null);
 
-  const role = useRole();
+  const { role, ownId } = useMe();
   const allowed = role === 'admin' || role === 'hr';
   const register = useRegisterDay(date, today, allowed);
+  // An HR's own line is read only: no boxes and no Remove.
+  const rows = useMemo(() => register.rows.map(r => (r.person.id === ownId ? readOnly(r) : r)), [register.rows, ownId]);
 
   const key = (id: string) => `${date}|${id}`;
   // Minutes since the register day began, in Nepal.
@@ -71,10 +73,10 @@ function PaperRegister() {
   };
 
   // Typed lines count whether or not the search or branch is showing them.
-  const waiting = register.rows.map(row => ({ row, entry: entryFor(row) })).filter((w): w is { row: RegisterRow; entry: Entry } => !!w.entry);
+  const waiting = rows.map(row => ({ row, entry: entryFor(row) })).filter((w): w is { row: RegisterRow; entry: Entry } => !!w.entry);
   const wrong = waiting.filter(w => w.entry.error);
   const sought = find.trim().toLowerCase();
-  const shown = register.rows.filter(
+  const shown = rows.filter(
     r => (!branch || r.person.branch_id === branch) && (!sought || r.person.name.toLowerCase().includes(sought) || r.person.employee_code.toLowerCase().includes(sought))
   );
 
@@ -348,6 +350,12 @@ function PaperRegister() {
   );
 }
 
+/** A line nobody here may type or take back: someone else does it. */
+function readOnly(row: RegisterRow): RegisterRow {
+  const kept = (time: Recorded | null) => time && { ...time, removeId: null };
+  return { ...row, closed: row.closed || 'Someone else types yours', checkIn: kept(row.checkIn), checkOut: kept(row.checkOut), others: row.others.map(o => ({ ...o, removeId: null })) };
+}
+
 /** A time already recorded, where it came from, and Remove for a typed one. */
 function OnRecord({ record, onRemove, label }: { record: Recorded; onRemove: () => void; label: string }) {
   return (
@@ -437,19 +445,21 @@ function useRegisterDay(date: string, today: string, enabled: boolean) {
   };
 }
 
-/** The signed-in person's role ('admin', 'hr', …), or null while it is read. */
-function useRole(): string | null {
-  const [role, setRole] = useState<string | null>(null);
+/** The signed-in person's role ('admin', 'hr', …; null while it is read) and, for an HR, their own staff record. */
+function useMe(): { role: string | null; ownId: string } {
+  const [me, setMe] = useState<{ role: string | null; ownId: string }>({ role: null, ownId: '' });
   useEffect(() => {
     let live = true;
     (async () => {
       const { data } = await supabase.auth.getUser();
-      const me = data.user ? (await supabase.from('profiles').select('role').eq('id', data.user.id).single()).data : null;
-      if (live) setRole((me as { role?: string } | null)?.role ?? '');
+      const found = data.user
+        ? ((await supabase.from('profiles').select('role, employee_id').eq('id', data.user.id).single()).data as { role?: string; employee_id?: string | null } | null)
+        : null;
+      if (live) setMe({ role: found?.role ?? '', ownId: found?.role === 'hr' ? (found.employee_id ?? '') : '' });
     })();
     return () => {
       live = false;
     };
   }, []);
-  return role;
+  return me;
 }

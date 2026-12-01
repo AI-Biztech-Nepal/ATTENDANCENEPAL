@@ -35,3 +35,12 @@ export async function reviewAttendanceRequest(
   }
   return { error: error?.message ?? '', noteDropped: noteDropped && !error };
 }
+
+/** The staff record whose attendance the signed-in person may not change: an HR's own (20261201290000_own_attendance.sql).
+ * Empty for anyone else. */
+export async function fetchHrOwnEmployeeId(): Promise<string> {
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return '';
+  const me = (await supabase.from('profiles').select('role, employee_id').eq('id', data.user.id).single()).data as { role?: string; employee_id?: string | null } | null;
+  return me?.role === 'hr' ? (me.employee_id ?? '') : '';
+}

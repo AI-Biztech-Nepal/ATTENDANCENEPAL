@@ -33,6 +33,7 @@ import {
 import { fetchMyCompanyWeekOffConfig, holidayDatesByGender, leaveDatesByEmployee, weekOffDatesByGender } from '@/lib/weekOff';
 import { fetchAll, fetchLeavePolicy, leavePolicyActive } from '@/lib/leaveBalance';
 import { dayNote, notYetInDatabase, REASON_NOT_SAVED, type DayNote } from '@/lib/attendanceReasons';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import { useSessionState } from '@/lib/useSessionState';
 import type { AttendanceLog, CompanyHoliday, Device, Employee, LeaveRequest, PayrollSummary, Shift } from '@/lib/types';
 import { ATTENDANCE_LOG_COLUMNS, PAYROLL_SUMMARY_COLUMNS } from '@/lib/types';
@@ -528,9 +529,12 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [guardAction, setGuardAction] = useState<(() => void) | null>(null);
   const [companyName, setCompanyName] = useState<string | null>(null);
+  // An HR's own staff record: they cannot correct its days.
+  const [ownId, setOwnId] = useState('');
 
   useEffect(() => {
     fetchCompanyName().then(setCompanyName);
+    fetchHrOwnEmployeeId().then(setOwnId);
     supabase
       .from('employees')
       .select('*')
@@ -903,7 +907,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
   // first. Upcoming and Excused days are out for the same kind of reason.
   const reportToday = nepalTodayIso();
   function correctable(r: Row): boolean {
-    if (r.date >= reportToday) return false;
+    if (r.date >= reportToday || r.employeeId === ownId) return false;
     if (r.status === 'Present' || r.status === 'Late') return !!(r.checkIn || r.checkOut);
     return (r.status === 'Absent' || r.status === 'Week Off' || r.status === 'Holiday') && !r.checkIn && !r.checkOut;
   }
@@ -925,7 +929,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
     return b === 'in' || b === 'out';
   }
 
-  const incompleteCount = useMemo(() => shownRows.filter(missedPunch).length, [shownRows, reportToday]);
+  const incompleteCount = useMemo(() => shownRows.filter(missedPunch).length, [shownRows, reportToday, ownId]);
 
   function openCorrection(r: Row) {
     if (!correctable(r) || savingAll) return;
@@ -1460,6 +1464,12 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
           </div>
         </div>
       </div>
+
+      {correctionMode && rows.some(r => r.employeeId === ownId) && (
+        <p role="note" className="mb-2.5 rounded-xl border border-info/20 bg-info-bg px-4 py-2.5 text-xs font-medium text-info-text print:hidden">
+          Someone else has to correct your own days. Send a request from Corrections.
+        </p>
+      )}
 
       <div className="rounded-2xl border border-slate-100 bg-white/70 backdrop-blur-sm shadow-[0_8px_30px_rgb(0,0,0,0.04)] print:border-0 print:shadow-none transition-all duration-500 overflow-hidden print:overflow-visible">
         {/* Same left-to-right table on every screen size, including phones —
