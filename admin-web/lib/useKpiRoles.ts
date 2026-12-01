@@ -26,7 +26,17 @@ export function useIsAdmin() {
   return admin;
 }
 
-export type RoleSetup = { isAdmin: boolean; roles: KpiRole[]; plans: KpiPlan[]; people: Person[]; checklists: FormChoices['checklists']; hasBranches: boolean; error: string };
+export type RoleSetup = {
+  isAdmin: boolean;
+  roles: KpiRole[];
+  plans: KpiPlan[];
+  people: Person[];
+  checklists: FormChoices['checklists'];
+  hasBranches: boolean;
+  error: string;
+  /** The database has no roles yet: everyone then has every KPI. */
+  missing: boolean;
+};
 
 /** What the "Roles and targets" pages show: the roles, their plans, the staff with their job titles, and whether the
  * person signed in may change any of it. Null while first being read; `reload` keeps the old rows until the new ones come. */
@@ -55,6 +65,7 @@ export function useKpiRoles() {
         people: (staff.data as Person[] | null) ?? [],
         checklists: (lists.data as FormChoices['checklists'] | null) ?? [],
         hasBranches: !!branches.data?.length,
+        missing: !!failed && isMissingTable(failed),
         error: failed ? loadProblem('the list of roles', failed, ROLES_MIGRATION) : staff.error ? loadProblem('the list of employees', staff.error) : '',
       });
     })();
@@ -101,9 +112,9 @@ export function useKpiTargets(employeeId: string, on: string): PersonTargets {
 
 export type FormValues = { loading: boolean; current: Map<string, FormValue>; previous: Map<string, FormValue>; error: string };
 
-type ValueRow = { kpi: string; label: string | null; value: number | string | null; num: number | string | null; den: number | string | null; counted: FormValue['counted'] };
+export type ValueRow = { kpi: string; label: string | null; value: number | string | null; num: number | string | null; den: number | string | null; counted: FormValue['counted'] };
 
-const byKpi = (rows: ValueRow[] | null) => {
+export const byKpi = (rows: ValueRow[] | null) => {
   const number = (v: number | string | null) => (v == null ? null : Number(v));
   return new Map((rows ?? []).map(r => [r.kpi, { value: number(r.value), num: number(r.num), den: number(r.den), counted: r.counted, label: r.label ?? '' }]));
 };
@@ -142,4 +153,39 @@ export function useFormValues(employeeId: string, cur: MonthRange, prev: MonthRa
   const empty = { current: new Map<string, FormValue>(), previous: new Map<string, FormValue>(), error: '' };
   if (!enabled) return { loading: false, ...empty };
   return done && done.key === key ? { loading: false, ...done.value } : { loading: true, ...empty };
+}
+
+/** The form KPIs of many people for one month, by person: what the monthly review publishes. */
+export function useAllFormValues(employeeIds: string[], month: MonthRange, enabled: boolean) {
+  const key = `${month.start}|${month.end}|${employeeIds.join(',')}`;
+  const [done, setDone] = useState<{ key: string; byEmployee: Map<string, Map<string, FormValue>>; error: string } | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    (async () => {
+      const byEmployee = new Map<string, Map<string, FormValue>>();
+      let error = '';
+      // A few at a time, so a large company does not send hundreds of requests at once.
+      for (let i = 0; i < employeeIds.length && !error && live; i += 8) {
+        await Promise.all(
+          employeeIds.slice(i, i + 8).map(async id => {
+            const res = await supabase.rpc('kpi_form_values', { p_employee: id, p_start: month.start, p_end: month.end, p_plan_on: month.end });
+            if (res.error) error = loadProblem('the numbers from the data forms', res.error, FORM_VALUES_MIGRATION);
+            else byEmployee.set(id, byKpi(res.data as ValueRow[] | null));
+          })
+        );
+      }
+      if (live) setDone({ key, byEmployee, error });
+    })();
+    return () => {
+      live = false;
+    };
+    // `key` carries every value used here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled]);
+
+  const empty = { byEmployee: new Map<string, Map<string, FormValue>>(), error: '' };
+  if (!enabled) return { loading: false, ...empty };
+  return done && done.key === key ? { loading: false, byEmployee: done.byEmployee, error: done.error } : { loading: true, ...empty };
 }

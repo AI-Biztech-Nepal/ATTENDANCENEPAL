@@ -220,6 +220,7 @@ function Incidents({ setup }: { setup: FormSetup }) {
               setNotice('');
             }}
             save={editing ? 'Save changes' : 'Save'}
+            days={[draft.date]}
             saving={saving}
           />
         </form>

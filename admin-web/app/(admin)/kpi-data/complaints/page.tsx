@@ -228,6 +228,7 @@ function Complaints({ setup }: { setup: FormSetup }) {
               setNotice('');
             }}
             save={editing ? 'Save changes' : 'Save'}
+            days={[draft.received, draft.resolved]}
             saving={saving}
           />
         </form>

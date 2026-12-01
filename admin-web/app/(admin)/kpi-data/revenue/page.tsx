@@ -15,7 +15,7 @@ import {
   type Figure, type Figures, type RevenueLine, type RevenueRow,
 } from '@/lib/revenueLog';
 import { useConfirm } from '@/components/ConfirmDialog';
-import { ENTRY_BOX, ENTRY_TH, EnteredBy, EntryHeader, FormGate, FormMessages } from '@/components/kpi/EntryParts';
+import { ENTRY_BOX, ENTRY_TH, EnteredBy, EntryHeader, FormGate, FormMessages, LockedNote } from '@/components/kpi/EntryParts';
 
 // The month's revenue, budget and cost, one line for each branch (or one for the whole company), saved together. A month
 // is the Nepali or English month on screen; days already covered by the other calendar's month cannot be entered twice.
@@ -205,6 +205,8 @@ function Revenue({ setup }: { setup: FormSetup }) {
           {label} has not begun: only the budget can be entered.
         </p>
       )}
+
+      <LockedNote days={[start, end]} />
 
       <form noValidate onSubmit={save} aria-label={`Figures for ${label}`} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">

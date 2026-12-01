@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useCalendarSystem } from '@/lib/calendarSystem';
-import { formatDateTime } from '@/lib/calendar';
+import { formatAdDate, formatDateTime } from '@/lib/calendar';
+import { lockedMonth } from '@/lib/kpiPublish';
+import { useKpiMonths } from '@/lib/useKpiMonths';
 import type { Employee } from '@/lib/types';
 import type { FormId, FormSetup } from '@/lib/kpiForms';
 import { useFormSetup } from '@/lib/useFormSetup';
@@ -114,9 +116,24 @@ export function FormMessages({ error, notice }: { error: string; notice: string 
   );
 }
 
-/** Clear (or Cancel while editing) on the left, Save on the right. */
-export function FormButtons({ cancel, onCancel, save, saving }: { cancel: string; onCancel: () => void; save: string; saving: boolean }) {
+/** Shown when one of an entry's days is in a published month: what is typed counts once that month is reopened. */
+export function LockedNote({ days }: { days: string[] }) {
+  const { months } = useKpiMonths();
+  const { system } = useCalendarSystem();
+  const month = days.map(day => (day ? lockedMonth(months, day) : null)).find(Boolean);
+  if (!month) return null;
   return (
+    <p role="status" className="m-0 rounded-lg bg-warning-bg px-3.5 py-3 text-[13px] font-extrabold text-warning-text">
+      {formatAdDate(month.period_start, system)} to {formatAdDate(month.period_end, system)} is published. This entry will wait until the month is reopened.
+    </p>
+  );
+}
+
+/** Clear (or Cancel while editing) on the left, Save on the right. `days` are the entry's, for the published-month note. */
+export function FormButtons({ cancel, onCancel, save, saving, days }: { cancel: string; onCancel: () => void; save: string; saving: boolean; days?: string[] }) {
+  return (
+    <>
+    {days && <LockedNote days={days} />}
     <div className="flex flex-wrap items-center justify-between gap-2.5">
       <button type="button" onClick={onCancel} className="min-h-[44px] px-1 text-sm font-bold text-slate-600 hover:text-ink">
         {cancel}
@@ -125,6 +142,7 @@ export function FormButtons({ cancel, onCancel, save, saving }: { cancel: string
         {saving ? 'Saving…' : save}
       </button>
     </div>
+    </>
   );
 }
 

@@ -20,6 +20,7 @@ import FeedbackFields, { type StaffOption } from '@/components/kpi/FeedbackField
 import FeedbackEditDialog from '@/components/kpi/FeedbackEditDialog';
 import BlankFeedbackForm from '@/components/kpi/BlankFeedbackForm';
 import { GuestHistoryProvider, GuestName } from '@/components/kpi/GuestHistory';
+import { LockedNote } from '@/components/kpi/EntryParts';
 
 type Person = Pick<Employee, 'id' | 'name' | 'department' | 'status'>;
 
@@ -234,6 +235,10 @@ function FeedbackSection() {
                 {notice}
               </p>
             )}
+
+            <div className="mb-3 empty:hidden">
+              <LockedNote days={[draft.date]} />
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <button type="button" onClick={clear} className="min-h-[44px] px-1 text-sm font-bold text-slate-600 hover:text-ink">

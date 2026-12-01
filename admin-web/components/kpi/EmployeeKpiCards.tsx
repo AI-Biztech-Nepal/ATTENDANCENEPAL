@@ -48,7 +48,7 @@ const useCardMode = () => useContext(CardModeContext);
 const TargetsContext = createContext<Map<string, PlanItem> | null>(null);
 export const TargetsProvider = TargetsContext.Provider;
 
-const STANDING_STYLE: Record<Standing, string> = {
+export const STANDING_STYLE: Record<Standing, string> = {
   met: 'bg-emerald-50 text-emerald-800',
   below: 'bg-warning-bg text-warning-text',
   above: 'bg-warning-bg text-warning-text',

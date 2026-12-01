@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../../theme';
-import { buildMonth, monthDateRange, stepAnchor, type CalendarAnchor } from '../../lib/calendar';
+import { buildMonth, formatAdDate, monthDateRange, stepAnchor, type CalendarAnchor } from '../../lib/calendar';
+import { useMonthFor } from '../../lib/useMonthFor';
+import PublishedFigures from './PublishedFigures';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
 import { otherCalendarSpan, visibleGroups, type KpiGroupId } from '../../lib/kpi';
 import { isKpiOn, kpiLabel, type KpiId } from '../../lib/kpiSettings';
@@ -79,6 +81,9 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
   const rebookingAdmin = usePersonRebooking(employeeId, { start, end }, previous, on('rebooking') && begun && !mine);
   const rebookingMine = useMyRebooking(employeeId, { start, end }, previous, on('rebooking') && begun && mine);
   const rebookingData = mine ? rebookingMine : rebookingAdmin;
+  // Once the company publishes months, the employee sees a month only when published, and then exactly as published.
+  const month = useMonthFor(employeeId, start, end, mine);
+  const live = month.loaded && month.state === 'live' && !month.error;
 
   // Tapping a graph card opens the report behind it in a pop-up (KpiReports.tsx): only this person's own rows on their own screen.
   const [report, setReport] = useState<ReportKind | null>(null);
@@ -105,9 +110,23 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
         <MonthStepper label={label} subtitle={subtitle} onPrevious={() => onAnchor(stepAnchor(system, anchor, -1))} onNext={() => onAnchor(stepAnchor(system, anchor, 1))} />
 
         {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-        <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error)} />
+        <LoadProblems problems={live ? problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error) : problemsOf(month.error)} />
 
-        {attendance && (
+        {!month.loaded && <Message title="Loading…" />}
+        {month.loaded && month.state === 'published' && <PublishedFigures figures={month.figures} />}
+        {month.loaded && (month.state === 'unpublished' || month.state === 'reopened' || month.state === 'other') && (
+          <Message
+            title={
+              month.state === 'unpublished'
+                ? `${label} is not published yet.`
+                : month.state === 'reopened'
+                  ? `${label} is being corrected. It shows again once it is published.`
+                  : `Published as ${formatAdDate(month.monthStart, system)} to ${formatAdDate(month.monthEnd, system)}. Switch the calendar to ${system === 'AD' ? 'BS' : 'AD'} to see it.`
+            }
+          />
+        )}
+
+        {live && attendance && (
           <AttendanceCard
             eyebrow={attendance.title}
             name={kpiLabel('attendance', settings)}
@@ -118,7 +137,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
             notStarted={notStarted}
           />
         )}
-        {services && on('services') && (
+        {live && services && on('services') && (
           <ServicesCard
             eyebrow={services.title}
             name={kpiLabel('services', settings, 'Number of services performed')}
@@ -130,7 +149,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
             notStarted={notStarted}
           />
         )}
-        {services && on('rebooking') && (
+        {live && services && on('rebooking') && (
           <RebookingCard
             eyebrow={services.title}
             name={kpiLabel('rebooking', settings)}
@@ -140,10 +159,10 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
             notStarted={notStarted}
           />
         )}
-        {services && on('utilisation') && (
+        {live && services && on('utilisation') && (
           <UtilisationCard eyebrow={services.title} name={kpiLabel('utilisation', settings)} data={serviceData} monthName={monthName} previousName={previousName} notStarted={notStarted} />
         )}
-        {customers && on('feedback') && (
+        {live && customers && on('feedback') && (
           <FeedbackCard
             eyebrow={customers.title}
             name={kpiLabel('feedback', settings)}
@@ -153,11 +172,12 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
             notStarted={notStarted}
           />
         )}
-        {customers && on('nps') && (
+        {live && customers && on('nps') && (
           <NpsCard eyebrow={customers.title} name={kpiLabel('nps', settings)} data={loaded ? feedbackData : { ...feedbackData, loading: true }} monthName={monthName} previousName={previousName} notStarted={notStarted} />
         )}
-        {colleagues && <ColleagueCard group={colleagues} settings={settings} data={colleagueData} previousName={previousName} notStarted={notStarted} />}
-        {ownGroup &&
+        {live && colleagues && <ColleagueCard group={colleagues} settings={settings} data={colleagueData} previousName={previousName} notStarted={notStarted} />}
+        {live &&
+          ownGroup &&
           ownKpis.inUse.map(k => (
             <OwnKpiCard
               key={k.id}

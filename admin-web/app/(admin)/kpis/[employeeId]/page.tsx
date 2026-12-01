@@ -22,6 +22,9 @@ import { problemsOf } from '@/lib/kpiLoad';
 import { useOwnKpis } from '@/lib/useOwnKpis';
 import { usePersonOwn } from '@/lib/useOwnKpiValues';
 import { useFormValues, useIsAdmin, useKpiTargets } from '@/lib/useKpiRoles';
+import { useMonthFor } from '@/lib/useKpiMonths';
+import { formatAdDate, formatDateTime } from '@/lib/calendar';
+import PublishedFigures from '@/components/kpi/PublishedFigures';
 import Link from 'next/link';
 import Avatar from '@/components/Avatar';
 import LoadProblems from '@/components/kpi/LoadProblems';
@@ -91,6 +94,10 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
   // The KPIs of the role that come from the KPI data forms.
   const formKpis = useMemo(() => targets.items.map(i => i.kpi).filter(isFormKpi), [targets.items]);
   const formData = useFormValues(employeeId, { start, end }, previous, formKpis.length > 0);
+  // A published month shows what was published; the current calculation is a click away.
+  const month = useMonthFor(employeeId, start, end);
+  const [currentFor, setCurrentFor] = useState('');
+  const frozen = month.state === 'published' && currentFor !== start;
   const group = (id: KpiGroupId) => groups.find(g => g.id === id);
   const on = (id: KpiId) => isKpiOn(id, settings);
   const customers = group('customers');
@@ -144,14 +151,40 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
         />
       </section>
 
+      {month.state !== 'live' && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm font-semibold text-slate-700 shadow-sm">
+          <span>
+            {month.state === 'published'
+              ? `Published ${formatDateTime(month.publishedAt, system)}${month.publishedBy ? ` by ${month.publishedBy}` : ''}. ${frozen ? 'These figures are locked.' : 'Showing the current calculation.'}`
+              : month.state === 'reopened'
+                ? 'Reopened for correction: not shown to the employee until it is published again.'
+                : month.state === 'unpublished'
+                  ? 'Not published: not shown to the employee yet.'
+                  : `Published as ${formatAdDate(month.monthStart, system)} to ${formatAdDate(month.monthEnd, system)}. Switch the calendar to see it.`}
+          </span>
+          <span className="flex flex-wrap items-center gap-4">
+            {month.state === 'published' && (
+              <button type="button" onClick={() => setCurrentFor(frozen ? start : '')} className="min-h-[44px] font-extrabold text-teal-700 underline">
+                {frozen ? 'Show the current calculation' : 'Show the published figures'}
+              </button>
+            )}
+            <Link href={`/kpis/review?date=${start}`} className="inline-flex min-h-[44px] items-center font-extrabold text-teal-700 underline">
+              Review the month
+            </Link>
+          </span>
+        </div>
+      )}
+
       {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-      <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error)} />
+      <LoadProblems problems={problemsOf(month.error, serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error)} />
 
       {/* Waits for the role, so that cards it leaves out do not flash up first. */}
-      {!targets.loaded && <p className="m-0 text-sm text-slate-600">Loading…</p>}
-      {targets.loaded && groups.length === 0 && formKpis.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
+      {(!targets.loaded || !month.loaded) && <p className="m-0 text-sm text-slate-600">Loading…</p>}
+      {month.loaded && frozen && <PublishedFigures figures={month.figures} mine={false} />}
+      {targets.loaded && month.loaded && !frozen && groups.length === 0 && formKpis.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
       <TargetsProvider value={plan}>
-      <div className={targets.loaded ? 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4' : 'hidden'}>
+      {targets.loaded && month.loaded && !frozen && (
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {attendance && (
           <AttendanceCard
             className="md:col-span-2"
@@ -238,6 +271,7 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
           <FormKpiCard key={kpi} kpi={kpi} data={formData} monthName={monthName} previousName={previousName} thisMonthSoFar={start <= today && today <= end} notStarted={start > today} />
         ))}
       </div>
+      )}
       </TargetsProvider>
 
       {report && employee && (

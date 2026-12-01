@@ -6,40 +6,15 @@ import { usePageTitle } from '@/lib/pageTitle';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, formatDateTime, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan } from '@/lib/kpi';
-import { MIGRATION, loadProblem } from '@/lib/kpiLoad';
+import { loadProblem } from '@/lib/kpiLoad';
 import { FORM_IDS, inSentence, recordsText, type FormId, type FormSetup } from '@/lib/kpiForms';
 import { useFormSetup } from '@/lib/useFormSetup';
-import { SESSIONS_MIGRATION } from '@/lib/sessionLog';
-import { AUDITS_MIGRATION } from '@/lib/auditLog';
-import { SALES_MIGRATION } from '@/lib/salesLog';
-import { ENQUIRIES_MIGRATION } from '@/lib/enquiryLog';
-import { TURNAROUNDS_MIGRATION } from '@/lib/turnaroundLog';
-import { STOCKOUTS_MIGRATION } from '@/lib/stockLog';
-import { INCIDENTS_MIGRATION } from '@/lib/safetyLog';
-import { COMPLAINTS_MIGRATION } from '@/lib/complaintLog';
-import { REVENUE_MIGRATION } from '@/lib/revenueLog';
-import { TRAINING_MIGRATION } from '@/lib/trainingLog';
 import { supabase } from '@/lib/supabase';
+import { SOURCES } from '@/lib/kpiSources';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 type Entries = { key: string; count: number; lastAt: string | null; lastBy: string; error: string };
-
-// Each form: where its records are, which of their columns is the day they belong to, and its page.
-const SOURCES: Record<FormId, { table: string; day: string; migration: string; page: string; hint?: string }> = {
-  sessions: { table: 'kpi_sessions', day: 'session_date', migration: SESSIONS_MIGRATION, page: '/kpi-data/sessions' },
-  audits: { table: 'kpi_audits', day: 'audit_date', migration: AUDITS_MIGRATION, page: '/kpi-data/audits' },
-  upsells: { table: 'kpi_sales', day: 'sale_date', migration: SALES_MIGRATION, page: '/kpi-data/sales' },
-  enquiries: { table: 'kpi_enquiries', day: 'received_on', migration: ENQUIRIES_MIGRATION, page: '/kpi-data/enquiries' },
-  turnaround: { table: 'kpi_turnarounds', day: 'turn_date', migration: TURNAROUNDS_MIGRATION, page: '/kpi-data/turnaround' },
-  stock: { table: 'kpi_stockouts', day: 'stock_date', migration: STOCKOUTS_MIGRATION, page: '/kpi-data/stock' },
-  safety: { table: 'kpi_incidents', day: 'incident_date', migration: INCIDENTS_MIGRATION, page: '/kpi-data/safety' },
-  complaints: { table: 'kpi_complaints', day: 'received_on', migration: COMPLAINTS_MIGRATION, page: '/kpi-data/complaints' },
-  revenue: { table: 'kpi_revenue', day: 'period_start', migration: REVENUE_MIGRATION, page: '/kpi-data/revenue' },
-  training: { table: 'kpi_training', day: 'training_date', migration: TRAINING_MIGRATION, page: '/kpi-data/training' },
-  // Feedback forms are typed in on a person's page, so this opens the list of people.
-  feedback: { table: 'customer_feedback', day: 'given_on', migration: MIGRATION.forms, page: '/kpis', hint: 'Choose a person, then their feedback' },
-};
 
 const BUTTON = 'inline-flex min-h-[44px] items-center rounded-[10px] bg-teal-700 px-5 text-sm font-extrabold text-white hover:bg-teal-800';
 

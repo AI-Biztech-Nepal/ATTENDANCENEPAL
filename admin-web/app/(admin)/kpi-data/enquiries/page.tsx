@@ -237,6 +237,7 @@ function Enquiries({ setup }: { setup: FormSetup }) {
               setNotice('');
             }}
             save={editing ? 'Save changes' : 'Save'}
+            days={[draft.received]}
             saving={saving}
           />
         </form>
