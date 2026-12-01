@@ -111,6 +111,26 @@ function isOvernightShift(shift: Pick<Shift, 'start_time' | 'end_time'>) {
   return toMinutes(shift.end_time) <= toMinutes(shift.start_time);
 }
 
+/** The punches that count as checking in for the night shift that began on
+ * `date`: from 4 hours before it starts until midnight. */
+function eveningPunches(date: string, shift: Pick<Shift, 'start_time'>, logs: AttendanceLog[]) {
+  const from = nepalDateTimeToUtcMs(date, shift.start_time) - 4 * 3600000;
+  const midnight = nepalDateTimeToUtcMs(addDays(date, 1), '00:00');
+  return logs.filter(l => {
+    const t = Date.parse(l.punch_time);
+    return t >= from && t < midnight;
+  });
+}
+
+/** Whether the night shift that began on `date` takes the next morning's
+ * punches. It does, unless nobody checked in that evening and the next day
+ * (`next`) is a day shift: then an early arrival belongs to that day. `logs`
+ * are one employee's. Mirrors shift_window_for_date()
+ * (20261201260000_idle_night_shift.sql). */
+export function nightKeepsMorning(date: string, shift: Pick<Shift, 'start_time'>, logs: AttendanceLog[], next: ResolvedShift) {
+  return isWeekOff(next) || isOvernightShift(next) || eveningPunches(date, shift, logs).length > 0;
+}
+
 export function formatShiftHours(shift: Pick<Shift, 'start_time' | 'end_time'>) {
   const hh = (t: string) => t.slice(0, 2);
   return `${shift.start_time.slice(0, 5)}–${shift.end_time.slice(0, 5)} (${hh(shift.start_time)}-${hh(shift.end_time)})`;
@@ -516,8 +536,7 @@ export function applyOvernightShiftCorrection(
     if (!isWeekOff(shift) && isOvernightShift(shift)) {
       eve = day;
       dates = [day, ...rangeDates];
-      const evening = nepalDateTimeToUtcMs(day, shift.start_time) - 4 * 3600000;
-      const own = allLogs.filter(l => nepalDateKey(l.punch_time) === day && Date.parse(l.punch_time) >= evening);
+      const own = eveningPunches(day, shift, allLogs);
       if (own.length > 0) byDate.set(day, own);
       else byDate.delete(day);
     }
@@ -546,7 +565,12 @@ export function applyOvernightShiftCorrection(
     // Window starts at midnight, not the scheduled start minute, so a punch
     // a few minutes early (arriving ahead of shift) isn't excluded.
     const windowStartMs = nepalDateTimeToUtcMs(date, '00:00');
-    const windowEndMs = nepalDateTimeToUtcMs(date, resolved.start_time) + (durationMin + 120) * 60000;
+    // Two hours past the shift's end — or only to midnight, when nobody came for
+    // it and the next morning is a day shift's.
+    const following = addDays(date, 1);
+    const windowEndMs = nightKeepsMorning(date, resolved, allLogs, resolvedFor(following))
+      ? nepalDateTimeToUtcMs(date, resolved.start_time) + (durationMin + 120) * 60000
+      : nepalDateTimeToUtcMs(following, '00:00');
 
     // A night's window starts at midnight, so it has to leave alone the morning
     // the night before already took (compute_payroll_summaries() does too).

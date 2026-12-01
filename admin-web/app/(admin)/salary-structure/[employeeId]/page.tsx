@@ -131,7 +131,7 @@ function SalaryStructureEmployeeView() {
       supabase.from('shifts').select('*'),
       supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', end),
       supabase.from('attendance_logs').select(ATTENDANCE_LOG_COLUMNS).eq('employee_id', employeeId).gte('punch_time', punchRange(start, end).since).lt('punch_time', punchRange(start, end).before),
-      supabase.from('employee_daily_shifts').select('work_date, shift_id').eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', end),
+      supabase.from('employee_daily_shifts').select('work_date, shift_id').eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', addDays(end, 1)),
       supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end),
       supabase.from('leave_requests').select('*').eq('employee_id', employeeId).eq('status', 'approved').lte('start_date', end).gte('end_date', start),
     ]).then(([empRes, shiftsRes, summariesRes, logsRes, rosterRes, holidaysRes, leaveRes]) => {

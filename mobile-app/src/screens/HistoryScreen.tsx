@@ -137,7 +137,7 @@ export default function HistoryScreen() {
           .range(a, b)
       ),
       fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(from, -1)).lte('work_date', to).range(a, b)
+        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(from, -1)).lte('work_date', addDays(to, 1)).range(a, b)
       ),
     ]).then(([summaries, logs, rosterRows]) => {
       setSummaries(summaries);

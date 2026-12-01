@@ -316,7 +316,7 @@ export default function PayrollPage() {
       supabase.from('shifts').select('*'),
       supabase.from('employees').select('*').eq('status', 'active'),
       fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(start, -1)).lte('work_date', end).range(a, b)
+        supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(start, -1)).lte('work_date', addDays(end, 1)).range(a, b)
       ),
       supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end),
       supabase.from('leave_requests').select('*').eq('status', 'approved').lte('start_date', end).gte('end_date', start),

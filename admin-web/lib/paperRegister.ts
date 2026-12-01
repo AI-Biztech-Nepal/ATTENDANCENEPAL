@@ -4,7 +4,7 @@
 
 import {
   addDays, applyOvernightShiftCorrection, buildWeeklyPatternByEmployee, dedupePunches, dropPunchesClaimedBySummaries, isDeletedDay, isWeekOff,
-  nepalDateKey, nepalDateTimeToUtcMs, punchMinuteOfDay, resolveShiftForDate, selectDayPunches, withoutSupersededSummaries, type DailyShiftByDate, type ResolvedShift,
+  nepalDateKey, nightKeepsMorning, nepalDateTimeToUtcMs, punchMinuteOfDay, resolveShiftForDate, selectDayPunches, withoutSupersededSummaries, type DailyShiftByDate, type ResolvedShift,
 } from './shift';
 import { holidayDatesByGender, weekOffDatesByGender } from './weekOff';
 import { ATTENDANCE_LOG_COLUMNS, type AttendanceLog, type CompanyHoliday, type Employee, type PayrollSummary, type Shift } from './types';
@@ -137,14 +137,14 @@ export function buildRegister(input: RegisterInput): RegisterRow[] {
       const resolved = resolveShiftForDate(employee, shifts, date, roster, weekOff, pattern);
       const off = isWeekOff(resolved);
       const night = nightOf(resolved);
+      const mine = logsOf.get(person.id) ?? [];
       // Until this moment a punch belongs to the night shift that began the day before (two hours past its end, as the
-      // database counts it).
+      // database counts it). A night nobody came for takes nothing from a day shift.
       const eve = resolveShiftForDate(employee, shifts, before, roster, weekOff, pattern);
       const lastNight = nightOf(eve);
-      const lastNightEnds = lastNight && !isWeekOff(eve) ? nepalDateTimeToUtcMs(before, eve.start_time) + (1440 - lastNight.start + lastNight.end + 120) * 60000 : 0;
+      const lastNightEnds = lastNight && !isWeekOff(eve) && nightKeepsMorning(before, eve, mine, resolved) ? nepalDateTimeToUtcMs(before, eve.start_time) + (1440 - lastNight.start + lastNight.end + 120) * 60000 : 0;
 
       // The day's punches, shared out exactly as the Attendance report does it.
-      const mine = logsOf.get(person.id) ?? [];
       const byDate = new Map<string, RegisterLog[]>();
       for (const log of mine) {
         const day = nepalDateKey(log.punch_time);

@@ -86,7 +86,7 @@ export default function AdminPayrollDetailScreen({ route }: any) {
       .gte('punch_time', punchRange(start, end).since)
       .lt('punch_time', punchRange(start, end).before)
       .then(({ data }) => setLogs((data as AttendanceLog[]) ?? []));
-    supabase.from('employee_daily_shifts').select('work_date, shift_id').eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', end).then(({ data }) => setDailyShiftRows((data as any) ?? []));
+    supabase.from('employee_daily_shifts').select('work_date, shift_id').eq('employee_id', employeeId).gte('work_date', addDays(start, -1)).lte('work_date', addDays(end, 1)).then(({ data }) => setDailyShiftRows((data as any) ?? []));
     supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end).then(({ data }) => setHolidays((data as CompanyHoliday[]) ?? []));
     supabase
       .from('leave_requests')

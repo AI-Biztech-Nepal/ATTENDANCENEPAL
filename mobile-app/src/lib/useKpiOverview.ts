@@ -76,7 +76,7 @@ export async function fetchKpiMonth(start: string, end: string, employeeId?: str
       return q.range(a, b);
     }, 'the check-ins'),
     fetchAllChecked<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) => {
-      let q = supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(start, -1)).lte('work_date', end);
+      let q = supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(start, -1)).lte('work_date', addDays(end, 1));
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
     }, 'the daily shifts'),

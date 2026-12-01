@@ -174,7 +174,7 @@ function PayrollEmployeeDetailView() {
         .select('work_date, shift_id')
         .eq('employee_id', employeeId)
         .gte('work_date', addDays(start, -1))
-        .lte('work_date', end),
+        .lte('work_date', addDays(end, 1)),
       supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end),
       supabase.from('leave_requests').select('*').eq('employee_id', employeeId).eq('status', 'approved').lte('start_date', end).gte('end_date', start),
     ]).then(([empRes, shiftsRes, summariesRes, logsRes, rosterRes, holidaysRes, leaveRes]) => {

@@ -387,7 +387,7 @@ export async function loadLeaveLedgers(opts: {
     ),
     supabase.from('shifts').select('*'),
     fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) =>
-      mine(supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(walkStart, -1)).lte('work_date', until)).order('work_date').range(a, b)
+      mine(supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', addDays(walkStart, -1)).lte('work_date', addDays(until, 1))).order('work_date').range(a, b)
     ),
     supabase.from('company_holidays').select('*').gte('holiday_date', walkStart).lte('holiday_date', until),
     mine(supabase.from('leave_requests').select('*').eq('status', 'approved').lte('start_date', until).gte('end_date', walkStart)),
