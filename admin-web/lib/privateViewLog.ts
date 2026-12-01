@@ -35,19 +35,29 @@ export function namesText(names: string[]): string {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** What was shown, in words: "3 names · feedback about Asha and Bina", "Guest history · Ram Sharma", "2 customer forms · Asha",
- * "120 bookings · november.csv". `nameOf` gives an employee's name ("Removed person" when they are gone). */
+/** Where it was seen: the part of the app the database wrote the line from. */
+export const SOURCE_LABEL: Record<ViewSource, string> = {
+  colleague_feedback: 'Colleague reviews',
+  guest_history: 'Guest history',
+  feedback_forms: 'Customer feedback forms',
+  bookings_import: 'Imported bookings',
+};
+
+/** What was shown, as a sentence: "Saw who gave 3 reviews about Maya Rai", "Saw who gave 51 reviews about 25 people: Asha, Bina,
+ * Chandra and 22 more", "Opened Ram Sharma's guest history, with the phone and email", "Saw the phone or email on 2 customer forms
+ * of Asha", "Saw 120 guest phone numbers in november.csv". `nameOf` gives an employee's name ("Removed person" when they are gone). */
 export function viewDetail(line: ViewLine, nameOf: (id: string) => string): string {
+  const people = line.subject_ids.length;
   const who = namesText(line.subject_ids.map(nameOf));
   switch (line.source) {
     case 'colleague_feedback':
-      return [plural(line.items, 'name', 'names'), who ? `feedback about ${who}` : ''].filter(Boolean).join(' · ');
+      return `Saw who gave ${plural(line.items, 'review', 'reviews')}${people === 1 ? ` about ${who}` : people > 1 ? ` about ${people} people: ${who}` : ''}`;
     case 'guest_history':
-      return `Guest history · ${line.detail ?? 'a guest'}`;
+      return `Opened ${line.detail ? `${line.detail}'s guest history` : 'a guest history'}, with the phone and email`;
     case 'feedback_forms':
-      return [plural(line.items, 'customer form', 'customer forms'), who].filter(Boolean).join(' · ');
+      return `Saw the phone or email on ${plural(line.items, 'customer form', 'customer forms')}${who ? ` of ${who}` : ''}`;
     case 'bookings_import':
-      return [plural(line.items, 'booking', 'bookings'), line.detail ?? 'an imported file'].join(' · ');
+      return `Saw ${plural(line.items, 'guest phone number', 'guest phone numbers')} in ${line.detail ?? 'an imported file'}`;
     default:
       return '';
   }
