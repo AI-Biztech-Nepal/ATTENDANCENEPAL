@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import { supabase } from '../../lib/supabase';
+import { logContactView } from '../../lib/guestDetails';
 import { colors } from '../../theme';
 import { formatAdDate } from '../../lib/calendar';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
@@ -579,6 +580,8 @@ function ImportSheet({ item, people, dayText, heading, onClose, onRemove }: { it
         setRecords(all.slice());
         if (part.length < PAGE) break;
       }
+      // The sheet shows the guests' phone numbers: that goes in the privacy log.
+      if (all.some(r => r.customer_phone?.trim())) void logContactView('bookings_import', [item.id]);
       if (live) setLoading(false);
     })();
     return () => {

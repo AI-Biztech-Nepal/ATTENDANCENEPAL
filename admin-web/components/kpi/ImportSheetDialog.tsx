@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { logContactView } from '@/lib/guestDetails';
 import Sheet, { type SheetColumn } from '@/components/kpi/Sheet';
 import type { ColumnRole } from '@/lib/serviceImport';
 
@@ -53,6 +54,8 @@ export default function ImportSheetDialog({ item, people, dayText, heading, onCl
         setRecords(all.slice());
         if (part.length < PAGE) break;
       }
+      // The sheet shows the guests' phone numbers: that goes in the privacy log.
+      if (all.some(r => r.customer_phone?.trim())) void logContactView('bookings_import', [item.id]);
       if (live) setLoading(false);
     })();
     return () => {
