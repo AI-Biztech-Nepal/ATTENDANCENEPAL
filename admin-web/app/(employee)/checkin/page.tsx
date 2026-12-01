@@ -11,12 +11,13 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import {
   formatHoursMinutes,
   nepalDateKey,
-  nepalDateTimeToUtcMs,
   nepalTodayIso,
   punchTypeLabel,
   selectDayPunches,
 } from '@/lib/shift';
 import { fetchMyCompanyWeekOffConfig, weekOffDatesInRange } from '@/lib/weekOff';
+import { clockOf, correctionTimes } from '@/lib/correctionDays';
+import { readCorrectionDay } from '@/lib/readCorrectionDay';
 import type {
   AttendanceGpsRequest,
   AttendanceLog,
@@ -57,24 +58,14 @@ type PunchModal = {
   error?: string;
 };
 
-const EMPTY_CORRECTION_FORM = { work_date: '', check_in_time: '', check_out_time: '', reason: '' };
+// next_day null: not yet decided, by the shift on the day or by the person.
+const EMPTY_CORRECTION_FORM = { work_date: '', check_in_time: '', check_out_time: '', next_day: null as boolean | null, reason: '' };
 const LEAVE_TYPES: LeaveType[] = ['casual', 'sick', 'annual', 'unpaid'];
 const EMPTY_LEAVE_FORM = { leave_type: 'casual' as LeaveType, start_date: '', end_date: '', reason: '' };
 
 const FIELD_LABEL = 'mb-1 block text-xs font-medium text-slate-600';
 const TEXT_INPUT = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm';
 const SUBMIT_BUTTON = 'w-full rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent/90 disabled:opacity-60';
-
-// Built from the fixed Nepal (UTC+5:45) offset, not the browser's own
-// timezone — new Date(`${date}T${time}:00`).toISOString() only produced a
-// correct instant when the device happened to be set to Nepal time; anyone
-// traveling, on a VPN, or with a misconfigured clock got a correction that
-// was off by however many hours their device's offset differed from +5:45,
-// and that wrong instant flowed straight into payroll once approved.
-function toTimestamp(date: string, time: string) {
-  if (!date || !time) return null;
-  return new Date(nepalDateTimeToUtcMs(date, time)).toISOString();
-}
 
 function formatTime(value: string | null) {
   if (!value) return '—';
@@ -489,14 +480,44 @@ export default function CheckInPage() {
     }
   }
 
+  /** A change to a time clears what was said about the old one. */
+  function editCorrection(change: Partial<typeof EMPTY_CORRECTION_FORM>) {
+    setCorrectionError(null);
+    setCorrectionForm(f => ({ ...f, ...change }));
+  }
+
+  /** The day's recorded times fill the boxes, so only what is missing or wrong needs typing. */
+  function pickCorrectionDate(date: string) {
+    if (date === correctionForm.work_date) return;
+    setCorrectionError(null);
+    setCorrectionForm(f => ({ ...f, work_date: date, check_in_time: '', check_out_time: '', next_day: null }));
+    if (!employeeId || !date) return;
+    readCorrectionDay(employeeId, date).then(day => {
+      if (!day) return;
+      // Only into what is still empty, and only while this date is still the one picked.
+      setCorrectionForm(f =>
+        f.work_date !== date
+          ? f
+          : {
+              ...f,
+              check_in_time: f.check_in_time || (day.checkIn ? clockOf(day.checkIn) : ''),
+              check_out_time: f.check_out_time || (day.checkOut ? clockOf(day.checkOut) : ''),
+              next_day: f.next_day ?? day.night,
+            }
+      );
+    });
+  }
+
   async function handleCorrectionSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!employeeId) return;
     setCorrectionError(null);
-    const checkIn = toTimestamp(correctionForm.work_date, correctionForm.check_in_time);
-    const checkOut = toTimestamp(correctionForm.work_date, correctionForm.check_out_time);
-    if (!correctionForm.work_date || (!checkIn && !checkOut)) {
-      setCorrectionError('Pick a date and at least one of check-in or check-out time.');
+    const times = correctionTimes(
+      { date: correctionForm.work_date, checkIn: correctionForm.check_in_time, checkOut: correctionForm.check_out_time, nextDay: !!correctionForm.next_day },
+      nepalTodayIso()
+    );
+    if ('error' in times) {
+      setCorrectionError(times.error);
       return;
     }
     setSubmittingCorrection(true);
@@ -504,8 +525,8 @@ export default function CheckInPage() {
     const { error: insertError } = await supabase.from('attendance_correction_requests').insert({
       employee_id: employeeId,
       work_date: correctionForm.work_date,
-      requested_check_in: checkIn,
-      requested_check_out: checkOut,
+      requested_check_in: times.checkIn,
+      requested_check_out: times.checkOut,
       reason: correctionForm.reason || null,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
@@ -776,16 +797,20 @@ export default function CheckInPage() {
                   </p>
 
                   <label className={FIELD_LABEL}>Date</label>
-                  <DatePicker value={correctionForm.work_date} onChange={v => setCorrectionForm(f => ({ ...f, work_date: v }))} ariaLabel="Date" />
+                  <DatePicker value={correctionForm.work_date} onChange={pickCorrectionDate} ariaLabel="Date" />
 
                   <div className="mt-3 grid grid-cols-2 gap-3">
                     <div>
                       <label className={FIELD_LABEL}>Check-in time</label>
-                      <input type="time" value={correctionForm.check_in_time} onChange={e => setCorrectionForm(f => ({ ...f, check_in_time: e.target.value }))} className={TEXT_INPUT} />
+                      <input type="time" value={correctionForm.check_in_time} onChange={e => editCorrection({ check_in_time: e.target.value })} className={TEXT_INPUT} />
                     </div>
                     <div>
                       <label className={FIELD_LABEL}>Check-out time</label>
-                      <input type="time" value={correctionForm.check_out_time} onChange={e => setCorrectionForm(f => ({ ...f, check_out_time: e.target.value }))} className={TEXT_INPUT} />
+                      <input type="time" value={correctionForm.check_out_time} onChange={e => editCorrection({ check_out_time: e.target.value })} className={TEXT_INPUT} />
+                      <label className="mt-1 flex min-h-[44px] cursor-pointer items-center gap-2 text-xs text-slate-600">
+                        <input type="checkbox" checked={!!correctionForm.next_day} onChange={e => editCorrection({ next_day: e.target.checked })} className="h-4 w-4 rounded border-slate-300" />
+                        Next day
+                      </label>
                     </div>
                   </div>
 

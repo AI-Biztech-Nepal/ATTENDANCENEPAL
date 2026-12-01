@@ -1,9 +1,9 @@
-// The Corrections page's picture of this month: what each person's day holds, with the punches sorted into duties the way the
-// Attendance report sorts them (a night shift belongs to the day it began), and which finished days are missing a time.
-// Plain code with no network.
+// For attendance corrections: what each person's day holds, with the punches sorted into duties the way the Attendance report
+// sorts them (a night shift belongs to the day it began), which finished days are missing a time, and what a typed request
+// must look like. Plain code with no network.
 
 import { buildEmployeeDayRows } from './payrollDetail';
-import { addDays, buildWeeklyPatternByEmployee, isWeekOff, nepalDateKey, nepalDateTimeToUtcMs, resolveShiftForDate, type DailyShiftByDate } from './shift';
+import { addDays, buildWeeklyPatternByEmployee, isWeekOff, nepalDateKey, nepalDateTimeToUtcMs, punchMinuteOfDay, resolveShiftForDate, type DailyShiftByDate } from './shift';
 import { weekOffDatesByGender } from './weekOff';
 import type { AttendanceLog, CompanyHoliday, Employee, PayrollSummary, Shift } from './types';
 
@@ -36,6 +36,37 @@ export type CorrectionInput = {
 const NIGHT_GRACE_MS = 2 * 3600000;
 
 export const dayKey = (employeeId: string, date: string) => `${employeeId}|${date}`;
+
+/** A moment as the Nepal clock showed it, "HH:MM", for a time box. */
+export function clockOf(iso: string): string {
+  const m = punchMinuteOfDay(iso);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+
+const CLOCK = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/;
+
+export type CorrectionTimes = { checkIn: string; checkOut: string } | { error: string };
+
+/**
+ * The two times an employee typed for a day, dated, ready to send: both are needed, and a night shift's check-out is the next
+ * morning (`nextDay`). `today` is today in Nepal. The database refuses the same pairs
+ * (20261201270000_correction_request_times.sql).
+ */
+export function correctionTimes(typed: { date: string; checkIn: string; checkOut: string; nextDay: boolean }, today: string): CorrectionTimes {
+  const checkIn = typed.checkIn.trim();
+  const checkOut = typed.checkOut.trim();
+  if (!typed.date) return { error: 'Pick a date.' };
+  if (typed.date > today) return { error: 'That date has not come yet.' };
+  if (!checkIn || !checkOut) return { error: 'Type both the check-in and the check-out time.' };
+  if (!CLOCK.test(checkIn) || !CLOCK.test(checkOut)) return { error: 'Type times like 09:00 or 17:30.' };
+  const from = nepalDateTimeToUtcMs(typed.date, checkIn);
+  const to = nepalDateTimeToUtcMs(typed.nextDay ? addDays(typed.date, 1) : typed.date, checkOut);
+  if (to <= from) {
+    return { error: typed.nextDay ? 'Check-out must be after check-in.' : 'Check-out must be after check-in. Choose "Next day" if you left the following morning.' };
+  }
+  if (to - from > 24 * 3600000) return { error: 'Check-out is more than 24 hours after check-in. Check the date and "Next day".' };
+  return { checkIn: new Date(from).toISOString(), checkOut: new Date(to).toISOString() };
+}
 
 /** Every day from `from` to today for everyone active, and for anyone else with a punch, by `dayKey`. */
 export function correctionDays(input: CorrectionInput, employees: Employee[], now: number): Map<string, CorrectionDay> {

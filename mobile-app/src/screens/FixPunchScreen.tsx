@@ -1,8 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Switch } from 'react-native';
 import * as Location from 'expo-location';
 import { supabase } from '../lib/supabase';
-import { nepalDateTimeToUtcMs } from '../lib/shift';
+import { nepalTodayIso } from '../lib/shift';
+import { clockOf, correctionTimes } from '../lib/correctionDays';
+import { readCorrectionDay } from '../lib/readCorrectionDay';
 import type { CorrectionRequest } from '../types';
 import { colors } from '../theme';
 import Badge from '../components/Badge';
@@ -29,6 +31,10 @@ export default function FixPunchScreen() {
   const [workDate, setWorkDate] = useState('');
   const [checkInTime, setCheckInTime] = useState('');
   const [checkOutTime, setCheckOutTime] = useState('');
+  // null: not yet decided, by the shift on the day or by the person.
+  const [nextDay, setNextDay] = useState<boolean | null>(null);
+  // The date the boxes are being filled for, so a slow read of another date is dropped.
+  const pickedDate = useRef('');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,11 +59,39 @@ export default function FixPunchScreen() {
     });
   }, []);
 
+  /** A change to a time clears what was said about the old one. */
+  function edit<T>(set: (value: T) => void) {
+    return (value: T) => {
+      setError(null);
+      set(value);
+    };
+  }
+
+  /** The day's recorded times fill the boxes, so only what is missing or wrong needs typing. */
+  function pickDate(date: string) {
+    if (date === workDate) return;
+    pickedDate.current = date;
+    setError(null);
+    setWorkDate(date);
+    setCheckInTime('');
+    setCheckOutTime('');
+    setNextDay(null);
+    if (!employeeId || !date) return;
+    readCorrectionDay(employeeId, date).then(day => {
+      if (!day || pickedDate.current !== date) return;
+      // Only into what is still empty.
+      if (day.checkIn) setCheckInTime(typed => typed || clockOf(day.checkIn!));
+      if (day.checkOut) setCheckOutTime(typed => typed || clockOf(day.checkOut!));
+      setNextDay(chosen => chosen ?? day.night);
+    });
+  }
+
   async function handleSubmit() {
     if (!employeeId) return;
     setError(null);
-    if (!workDate || (!checkInTime && !checkOutTime)) {
-      setError('Pick a date and at least one of check-in or check-out time.');
+    const times = correctionTimes({ date: workDate, checkIn: checkInTime, checkOut: checkOutTime, nextDay: !!nextDay }, nepalTodayIso());
+    if ('error' in times) {
+      setError(times.error);
       return;
     }
     setSubmitting(true);
@@ -74,8 +108,8 @@ export default function FixPunchScreen() {
     const { error: insertError } = await supabase.from('attendance_correction_requests').insert({
       employee_id: employeeId,
       work_date: workDate,
-      requested_check_in: checkInTime ? new Date(nepalDateTimeToUtcMs(workDate, checkInTime)).toISOString() : null,
-      requested_check_out: checkOutTime ? new Date(nepalDateTimeToUtcMs(workDate, checkOutTime)).toISOString() : null,
+      requested_check_in: times.checkIn,
+      requested_check_out: times.checkOut,
       reason: reason || null,
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
@@ -85,9 +119,11 @@ export default function FixPunchScreen() {
       setError(insertError.message);
       return;
     }
+    pickedDate.current = '';
     setWorkDate('');
     setCheckInTime('');
     setCheckOutTime('');
+    setNextDay(null);
     setReason('');
     reload(employeeId);
   }
@@ -104,16 +140,20 @@ export default function FixPunchScreen() {
           </Text>
           <View style={styles.form}>
             <Text style={styles.label}>Date</Text>
-            <DatePicker value={workDate} onChange={setWorkDate} />
+            <DatePicker value={workDate} onChange={pickDate} />
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Check-in (HH:MM)</Text>
-                <TextInput style={styles.input} value={checkInTime} onChangeText={setCheckInTime} placeholder="09:00" placeholderTextColor={colors.slate400} />
+                <TextInput style={styles.input} value={checkInTime} onChangeText={edit(setCheckInTime)} placeholder="09:00" placeholderTextColor={colors.slate400} accessibilityLabel="Check-in time" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Check-out (HH:MM)</Text>
-                <TextInput style={styles.input} value={checkOutTime} onChangeText={setCheckOutTime} placeholder="18:00" placeholderTextColor={colors.slate400} />
+                <TextInput style={styles.input} value={checkOutTime} onChangeText={edit(setCheckOutTime)} placeholder="18:00" placeholderTextColor={colors.slate400} accessibilityLabel="Check-out time" />
               </View>
+            </View>
+            <View style={styles.nextDayRow}>
+              <Text style={styles.nextDayText}>Next day</Text>
+              <Switch value={!!nextDay} onValueChange={edit(setNextDay)} trackColor={{ true: colors.accent, false: colors.slate200 }} accessibilityLabel="Next day" />
             </View>
             <Text style={styles.label}>Reason (optional)</Text>
             <TextInput style={[styles.input, { height: 60 }]} value={reason} onChangeText={setReason} multiline placeholderTextColor={colors.slate400} />
@@ -156,6 +196,8 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: '600', color: colors.slate500, marginBottom: 4, marginTop: 8 },
   input: { borderWidth: 1, borderColor: colors.slate200, borderRadius: 10, padding: 10, fontSize: 14, color: colors.ink },
   errorText: { color: colors.criticalText, fontSize: 12, marginTop: 8 },
+  nextDayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 10, minHeight: 44 },
+  nextDayText: { fontSize: 12, fontWeight: '600', color: colors.slate500 },
   submitBtn: { backgroundColor: colors.accent, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 14 },
   submitBtnText: { color: colors.white, fontWeight: '700', fontSize: 14 },
 });
