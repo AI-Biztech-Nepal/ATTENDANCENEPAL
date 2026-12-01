@@ -59,6 +59,7 @@ export const TABLES: Record<string, [Area, string]> = {
   attendance_logs: ['attendance', 'a punch'],
   attendance_correction_requests: ['attendance', 'a correction request'],
   attendance_gps_requests: ['attendance', 'an out-of-location request'],
+  attendance_removals: ['attendance', 'a removed register time'],
   payroll_summaries: ['attendance', 'a corrected attendance day'],
   leave_requests: ['attendance', 'a leave request'],
   shifts: ['shifts', 'a shift'],
@@ -124,6 +125,12 @@ const FIELD: Record<string, string> = {
   ssf_employer_rate: 'SSF employer rate',
   pf_rate: 'PF rate',
   tds_rate: 'TDS rate',
+  review_note: "Reviewer's reason",
+  correction_reason: 'Reason',
+  corrected_by_name: 'Corrected by (name)',
+  reviewed_by_name: 'Reviewed by (name)',
+  created_by_name: 'Added by',
+  removed_by_name: 'Removed by (name)',
 };
 
 export function fieldLabel(column: string): string {
@@ -189,7 +196,8 @@ export function valueText(table: string, column: string, value: unknown, words: 
 
 /** What changed, for the end of a sentence: old and new for one or two short values, otherwise just the field names. */
 function whatChanged(line: ChangeLine, words: Words): string {
-  const columns = Object.keys(line.changes);
+  // A name kept beside a login (reviewed_by_name beside reviewed_by) says nothing more in a sentence.
+  const columns = Object.keys(line.changes).filter(c => !(c.endsWith('_by_name') && c.replace(/_name$/, '') in line.changes));
   if (columns.length <= 2) {
     const told = columns.map(c => {
       const { from, to } = line.changes[c];
@@ -206,6 +214,22 @@ function whatChanged(line: ChangeLine, words: Words): string {
   return namesText(columns.map(inLine));
 }
 
+/** A day corrected or removed by hand, or a typed time removed: what was done, to whom, and why. Empty for any other line. */
+function attendanceSentence(line: ChangeLine, words: Words): string {
+  const who = line.employee_name ? ` for ${line.employee_name}` : '';
+  const on = line.record_date ? ` (${formatAdDate(line.record_date, words.system)})` : '';
+  const because = (column: string) => (line.changes[column]?.to ? `: ${String(line.changes[column].to)}` : '');
+  if (line.table_name === 'attendance_removals' && line.action === 'insert') return `Removed a typed time${who}${on}${because('reason')}`;
+  if (line.table_name !== 'payroll_summaries' || line.action === 'delete') return '';
+  // A removed day is saved with no times: a new line has neither, a changed one has them going to nothing.
+  const times = ['check_in', 'check_out'].filter(c => c in line.changes);
+  const removed = line.action === 'insert'
+    ? !times.length && line.changes.manually_corrected?.to === true
+    : times.length > 0 && times.every(c => line.changes[c].to === null);
+  if (removed) return `Removed attendance${who}${on}${because('correction_reason')}`;
+  return because('correction_reason') ? `Corrected attendance${who}${on}${because('correction_reason')}` : '';
+}
+
 /** The line as a sentence: "Added employee Maya Rai", "Changed Maya Rai's details: salary from 20000 to 25000",
  * "Changed a leave request for Maya Rai (1 Dec 2026): status from Pending to Approved",
  * "Signed in with a password using Chrome on Windows" (who it was is beside the sentence). */
@@ -218,6 +242,8 @@ export function changeSentence(line: ChangeLine, words: Words): string {
   }
   const verb = ACTION_LABEL[line.action];
   const name = line.employee_name;
+  const handled = attendanceSentence(line, words);
+  if (handled) return handled;
   const tail = line.action === 'update' ? `: ${whatChanged(line, words)}` : '';
   if (line.table_name === 'employees') {
     const who = name ?? 'an employee';

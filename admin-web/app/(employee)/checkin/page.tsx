@@ -367,7 +367,7 @@ export default function CheckInPage() {
         via: punches ? methodLabel(punches.checkIn.method) : '',
         missed: !!punches && !punches.checkOut && !isToday,
         inNow: !!punches && !punches.checkOut && isToday,
-        rejected: rejected.map(r => `${formatTime(r.punch_time)} ${methodLabel('gps')} ${punchTypeLabel(r.punch_type).toLowerCase()}`),
+        rejected: rejected.map(r => `${formatTime(r.punch_time)} ${methodLabel('gps')} ${punchTypeLabel(r.punch_type).toLowerCase()}${r.review_note ? `: ${r.review_note}` : ''}`),
         pending: pending.map(r => `${formatTime(r.punch_time)} ${punchTypeLabel(r.punch_type).toLowerCase()}`),
       });
     }
@@ -520,6 +520,10 @@ export default function CheckInPage() {
       setCorrectionError(times.error);
       return;
     }
+    if (!correctionForm.reason.trim()) {
+      setCorrectionError('Type a reason.');
+      return;
+    }
     setSubmittingCorrection(true);
     const coords = await getCurrentCoords();
     const { error: insertError } = await supabase.from('attendance_correction_requests').insert({
@@ -527,7 +531,7 @@ export default function CheckInPage() {
       work_date: correctionForm.work_date,
       requested_check_in: times.checkIn,
       requested_check_out: times.checkOut,
-      reason: correctionForm.reason || null,
+      reason: correctionForm.reason.trim(),
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
     });
@@ -814,8 +818,8 @@ export default function CheckInPage() {
                     </div>
                   </div>
 
-                  <label className={`${FIELD_LABEL} mt-3`}>Reason (optional)</label>
-                  <textarea value={correctionForm.reason} onChange={e => setCorrectionForm(f => ({ ...f, reason: e.target.value }))} className={TEXT_INPUT} rows={3} />
+                  <label className={`${FIELD_LABEL} mt-3`} htmlFor="correction-reason">Reason</label>
+                  <textarea id="correction-reason" value={correctionForm.reason} onChange={e => editCorrection({ reason: e.target.value })} className={TEXT_INPUT} rows={3} />
                   {correctionError && <p className="mt-3 text-sm text-critical">{correctionError}</p>}
                   <button type="submit" disabled={submittingCorrection || !employeeId} className={`${SUBMIT_BUTTON} mt-4`}>
                     {submittingCorrection ? 'Submitting…' : 'Submit request'}
@@ -838,6 +842,7 @@ export default function CheckInPage() {
                                 In {formatTime(r.requested_check_in)} · Out {formatTime(r.requested_check_out)}
                               </div>
                               {r.reason && <div className="text-xs text-slate-400">{r.reason}</div>}
+                              {r.status === 'rejected' && r.review_note && <div className="break-words text-xs text-critical-text">Rejected: {r.review_note}</div>}
                             </div>
                             <Badge tone={statusTone(r.status)}>{r.status}</Badge>
                           </div>
@@ -863,6 +868,7 @@ export default function CheckInPage() {
                                 <td className="px-4 py-2.5 text-slate-500">{r.reason ?? '—'}</td>
                                 <td className="px-4 py-2.5">
                                   <Badge tone={statusTone(r.status)}>{r.status}</Badge>
+                                  {r.status === 'rejected' && r.review_note && <span className="mt-1 block max-w-[220px] break-words text-xs text-critical-text">{r.review_note}</span>}
                                 </td>
                               </tr>
                             ))}

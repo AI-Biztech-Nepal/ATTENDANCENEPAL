@@ -15,7 +15,8 @@ import {
   type Entry, type Recorded, type RegisterInput, type RegisterLog, type RegisterPerson, type RegisterRow,
 } from '@/lib/paperRegister';
 import DatePicker from '@/components/DatePicker';
-import { useConfirm } from '@/components/ConfirmDialog';
+import ReasonDialog from '@/components/ReasonDialog';
+import { notYetInDatabase, REASON_NOT_SAVED } from '@/lib/attendanceReasons';
 import { ENTRY_BOX, ENTRY_TH, FormMessages, LockedNote } from '@/components/kpi/EntryParts';
 
 const BUTTON = 'min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40';
@@ -39,7 +40,6 @@ function PaperRegister() {
   usePageTitle('Paper register');
   const params = useSearchParams();
   const { system } = useCalendarSystem();
-  const confirm = useConfirm();
   const today = useMemo(nepalTodayIso, []);
   const [date, setDate] = useState(() => {
     const asked = params.get('date') ?? '';
@@ -55,6 +55,8 @@ function PaperRegister() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [failure, setFailure] = useState('');
+  // A typed time waiting for the reason it is being removed.
+  const [removing, setRemoving] = useState<{ row: RegisterRow; time: Recorded } | null>(null);
 
   const role = useRole();
   const allowed = role === 'admin' || role === 'hr';
@@ -134,13 +136,19 @@ function PaperRegister() {
     setSaving(false);
   }
 
-  async function remove(row: RegisterRow, time: Recorded) {
-    if (!(await confirm(`${row.person.name}, ${time.time} on ${formatAdDate(date, system)}.`, { title: 'Remove this time?', confirmLabel: 'Remove', cancelLabel: 'Keep it', tone: 'danger' }))) return;
+  async function remove({ row, time }: { row: RegisterRow; time: Recorded }, reason: string) {
+    setRemoving(null);
     setNotice('');
     setFailure('');
-    const { error } = await supabase.rpc('remove_register_punch', { p_punch_id: time.removeId });
+    let { error } = await supabase.rpc('remove_register_time', { p_punch_id: time.removeId, p_reason: reason });
+    let dropped = false;
+    // The database has no remove_register_time() yet: removed as before, without the reason.
+    if (notYetInDatabase(error)) {
+      dropped = true;
+      ({ error } = await supabase.rpc('remove_register_punch', { p_punch_id: time.removeId }));
+    }
     if (error) setFailure(`Could not remove it: ${error.message}`);
-    else setNotice(`Removed ${row.person.name}'s ${time.time}.`);
+    else setNotice(`Removed ${row.person.name}'s ${time.time}.${dropped ? ` ${REASON_NOT_SAVED}` : ''}`);
     register.reload();
   }
 
@@ -162,7 +170,7 @@ function PaperRegister() {
   const cell = (row: RegisterRow, side: 'in' | 'out', error: string) => {
     const record = side === 'in' ? row.checkIn : row.checkOut;
     const what = side === 'in' ? 'check-in' : 'check-out';
-    if (record) return <OnRecord record={record} onRemove={() => remove(row, record)} label={`Remove ${row.person.name}'s ${what}`} />;
+    if (record) return <OnRecord record={record} onRemove={() => setRemoving({ row, time: record })} label={`Remove ${row.person.name}'s ${what}`} />;
     if (row.closed) return <span className="text-slate-400">–</span>;
     return (
       <span className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-2">
@@ -288,7 +296,7 @@ function PaperRegister() {
                             {row.others.map(o => (
                               <span key={o.removeId ?? o.time} className="mt-1 block">
                                 <span className="block text-xs font-bold text-slate-600">Also typed</span>
-                                <OnRecord record={o} onRemove={() => remove(row, o)} label={`Remove ${row.person.name}'s ${o.time}`} />
+                                <OnRecord record={o} onRemove={() => setRemoving({ row, time: o })} label={`Remove ${row.person.name}'s ${o.time}`} />
                               </span>
                             ))}
                           </td>
@@ -324,6 +332,17 @@ function PaperRegister() {
             </div>
           </div>
         </form>
+      )}
+
+      {removing && (
+        <ReasonDialog
+          title="Remove this time?"
+          detail={`${removing.row.person.name}, ${removing.time.time} on ${formatAdDate(date, system)}`}
+          confirmLabel="Remove"
+          danger
+          onConfirm={reason => remove(removing, reason)}
+          onClose={() => setRemoving(null)}
+        />
       )}
     </div>
   );

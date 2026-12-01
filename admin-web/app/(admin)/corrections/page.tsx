@@ -5,6 +5,9 @@ import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import Badge from '@/components/Badge';
 import DatePicker from '@/components/DatePicker';
+import ReasonDialog from '@/components/ReasonDialog';
+import { needsReason, REASON_NOT_SAVED, reviewedLine } from '@/lib/attendanceReasons';
+import { reviewAttendanceRequest } from '@/lib/reviewAttendance';
 import HorizontalScrollButtons from '@/components/HorizontalScrollButtons';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
@@ -49,6 +52,8 @@ export default function CorrectionsPage() {
   const [filter, setFilter] = useState<'All' | 'pending' | 'approved' | 'rejected'>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A review waiting for its reason.
+  const [asking, setAsking] = useState<{ item: UnifiedRequest; action: 'approve' | 'reject' } | null>(null);
 
   // "Add correction" — admin/HR creating a request on an employee's behalf.
   const [showAdd, setShowAdd] = useState(false);
@@ -143,13 +148,14 @@ export default function CorrectionsPage() {
     if (Date.parse(outTs) - Date.parse(inTs) > 24 * 60 * 60 * 1000) {
       return setAddError('Check-out is more than 24 hours after check-in. Check the date and the "Next day" box.');
     }
+    if (!form.reason.trim()) return setAddError('Type a reason.');
     setSavingAdd(true);
     const { error: insertError } = await supabase.from('attendance_correction_requests').insert({
       employee_id: form.employeeId,
       work_date: form.workDate,
       requested_check_in: inTs,
       requested_check_out: outTs,
-      reason: form.reason.trim() || null,
+      reason: form.reason.trim(),
     });
     setSavingAdd(false);
     if (insertError) {
@@ -186,36 +192,29 @@ export default function CorrectionsPage() {
     [unified, filter]
   );
 
-  async function approve(item: UnifiedRequest) {
+  /** Approve or Reject was pressed: asks for the reason first where one is needed. */
+  function start(item: UnifiedRequest, action: 'approve' | 'reject') {
+    if (needsReason(action, item.kind, item.kind === 'correction' ? item.data.reason : null)) setAsking({ item, action });
+    else review(item, action, '');
+  }
+
+  async function review(item: UnifiedRequest, action: 'approve' | 'reject', note: string) {
+    setAsking(null);
     setBusyId(item.id);
     setError(null);
-    const { error: rpcError } = await supabase.rpc(
-      item.kind === 'correction' ? 'approve_attendance_correction' : 'approve_attendance_gps_request',
-      { p_request_id: item.id }
-    );
+    const { error: reviewError, noteDropped } = await reviewAttendanceRequest(item, action, note);
     setBusyId(null);
-    if (rpcError) {
-      setError(rpcError.message);
+    if (reviewError) {
+      setError(reviewError);
       return;
     }
+    if (noteDropped) setError(REASON_NOT_SAVED);
     reload();
   }
 
-  async function reject(item: UnifiedRequest) {
-    setBusyId(item.id);
-    setError(null);
-    const { data } = await supabase.auth.getUser();
-    const { error: updateError } = await supabase
-      .from(item.kind === 'correction' ? 'attendance_correction_requests' : 'attendance_gps_requests')
-      .update({ status: 'rejected', reviewed_by: data.user?.id, reviewed_at: new Date().toISOString() })
-      .eq('id', item.id);
-    setBusyId(null);
-    if (updateError) {
-      setError(updateError.message);
-      return;
-    }
-    reload();
-  }
+  /** Who added the request, when it was not the employee. */
+  const addedBy = (item: UnifiedRequest) =>
+    item.kind === 'correction' && item.data.created_by_name && item.data.created_by_name !== employeeName(item.employee_id) ? item.data.created_by_name : '';
 
   return (
     <>
@@ -269,7 +268,14 @@ export default function CorrectionsPage() {
                     : formatTime(item.data.punch_time)}
                 </div>
                 {item.kind === 'correction' && item.data.reason && (
-                  <div className="mt-1 text-xs text-slate-500">{item.data.reason}</div>
+                  <div className="mt-1 break-words text-xs text-slate-500">{item.data.reason}</div>
+                )}
+                {addedBy(item) && <div className="text-xs text-slate-400">Added by {addedBy(item)}</div>}
+                {item.status !== 'pending' && (
+                  <div className="mt-1 break-words text-xs text-slate-500">
+                    <span className="font-medium text-ink">{reviewedLine(item.data, item.kind === 'gps')}</span>
+                    {item.data.review_note && `: ${item.data.review_note}`}
+                  </div>
                 )}
                 {lat != null && lng != null && (
                   <a
@@ -285,14 +291,14 @@ export default function CorrectionsPage() {
                   <div className="mt-3 flex gap-2">
                     <button
                       disabled={busyId === item.id}
-                      onClick={() => approve(item)}
+                      onClick={() => start(item, 'approve')}
                       className="rounded-md bg-good px-3 py-1.5 text-xs font-semibold text-white hover:bg-good/90 disabled:opacity-50"
                     >
                       Approve
                     </button>
                     <button
                       disabled={busyId === item.id}
-                      onClick={() => reject(item)}
+                      onClick={() => start(item, 'reject')}
                       className="rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                     >
                       Reject
@@ -340,8 +346,9 @@ export default function CorrectionsPage() {
                       ? `In ${formatTime(item.data.requested_check_in)} · Out ${formatTime(item.data.requested_check_out)}`
                       : formatTime(item.data.punch_time)}
                   </td>
-                  <td className="px-5 py-3 max-w-xs truncate text-slate-600">
+                  <td className="max-w-xs break-words px-5 py-3 text-slate-600">
                     {item.kind === 'correction' ? item.data.reason ?? '—' : '—'}
+                    {addedBy(item) && <span className="block text-xs text-slate-400">Added by {addedBy(item)}</span>}
                   </td>
                   <td className="px-5 py-3 text-slate-600">
                     {lat != null && lng != null ? (
@@ -367,22 +374,23 @@ export default function CorrectionsPage() {
                       <div className="flex gap-2">
                         <button
                           disabled={busyId === item.id}
-                          onClick={() => approve(item)}
+                          onClick={() => start(item, 'approve')}
                           className="rounded-md bg-good px-3 py-1 text-xs font-semibold text-white hover:bg-good/90 disabled:opacity-50"
                         >
                           Approve
                         </button>
                         <button
                           disabled={busyId === item.id}
-                          onClick={() => reject(item)}
+                          onClick={() => start(item, 'reject')}
                           className="rounded-md border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                         >
                           Reject
                         </button>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400">
-                        {item.kind === 'gps' && item.status === 'approved' && !item.data.reviewed_by ? 'Auto-approved' : 'Reviewed'}
+                      <span className="block min-w-[140px] max-w-[240px] break-words text-xs text-slate-500">
+                        {reviewedLine(item.data, item.kind === 'gps')}
+                        {item.data.review_note && <span className="block text-slate-400">{item.data.review_note}</span>}
                       </span>
                     )}
                   </td>
@@ -400,6 +408,17 @@ export default function CorrectionsPage() {
         </table>
         </div>
       </div>
+
+      {asking && (
+        <ReasonDialog
+          title={asking.action === 'reject' ? 'Reject this request?' : 'Why approve this?'}
+          detail={`${employeeName(asking.item.employee_id)}, ${formatAdDate(asking.item.kind === 'correction' ? asking.item.data.work_date : nepalDateKey(asking.item.data.punch_time), system)}`}
+          confirmLabel={asking.action === 'reject' ? 'Reject' : 'Approve'}
+          danger={asking.action === 'reject'}
+          onConfirm={note => review(asking.item, asking.action, note)}
+          onClose={() => setAsking(null)}
+        />
+      )}
 
       {showAdd && (
         <div

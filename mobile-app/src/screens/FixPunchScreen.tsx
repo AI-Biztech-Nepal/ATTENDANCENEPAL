@@ -94,6 +94,10 @@ export default function FixPunchScreen() {
       setError(times.error);
       return;
     }
+    if (!reason.trim()) {
+      setError('Type a reason.');
+      return;
+    }
     setSubmitting(true);
     let coords: { lat: number; lng: number } | null = null;
     try {
@@ -110,7 +114,7 @@ export default function FixPunchScreen() {
       work_date: workDate,
       requested_check_in: times.checkIn,
       requested_check_out: times.checkOut,
-      reason: reason || null,
+      reason: reason.trim(),
       lat: coords?.lat ?? null,
       lng: coords?.lng ?? null,
     });
@@ -155,8 +159,8 @@ export default function FixPunchScreen() {
               <Text style={styles.nextDayText}>Next day</Text>
               <Switch value={!!nextDay} onValueChange={edit(setNextDay)} trackColor={{ true: colors.accent, false: colors.slate200 }} accessibilityLabel="Next day" />
             </View>
-            <Text style={styles.label}>Reason (optional)</Text>
-            <TextInput style={[styles.input, { height: 60 }]} value={reason} onChangeText={setReason} multiline placeholderTextColor={colors.slate400} />
+            <Text style={styles.label}>Reason</Text>
+            <TextInput style={[styles.input, { height: 60 }]} value={reason} onChangeText={edit(setReason)} multiline placeholderTextColor={colors.slate400} accessibilityLabel="Reason" />
             {error && <Text style={styles.errorText}>{error}</Text>}
             <TouchableOpacity style={[styles.submitBtn, submitting && { opacity: 0.6 }]} onPress={handleSubmit} disabled={submitting}>
               <Text style={styles.submitBtnText}>{submitting ? 'Submitting…' : 'Submit request'}</Text>
@@ -175,6 +179,7 @@ export default function FixPunchScreen() {
               In {formatTime(item.requested_check_in)} · Out {formatTime(item.requested_check_out)}
             </Text>
             {item.reason ? <Text style={styles.rowSub}>{item.reason}</Text> : null}
+            {item.status === 'rejected' && item.review_note ? <Text style={styles.rowRejected}>Rejected: {item.review_note}</Text> : null}
           </View>
           <Badge tone={statusTone(item.status)}>{item.status}</Badge>
         </View>
@@ -191,6 +196,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: 10, borderWidth: 1, borderColor: colors.slate200, padding: 12, marginBottom: 8, gap: 10 },
   rowTitle: { fontSize: 13, fontWeight: '600', color: colors.ink },
   rowSub: { fontSize: 11, color: colors.slate400, marginTop: 2 },
+  rowRejected: { fontSize: 11, color: colors.criticalText, marginTop: 2 },
   empty: { textAlign: 'center', color: colors.slate400, marginTop: 20 },
   form: { backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.slate200, padding: 14, marginBottom: 12 },
   label: { fontSize: 12, fontWeight: '600', color: colors.slate500, marginBottom: 4, marginTop: 8 },

@@ -265,6 +265,10 @@ export type CorrectionRequest = {
   status: 'pending' | 'approved' | 'rejected';
   reviewed_by: string | null;
   reviewed_at: string | null;
+  /** Who added and reviewed it, and the reviewer's reason: written by the database (20261201280000). */
+  created_by_name?: string | null;
+  reviewed_by_name?: string | null;
+  review_note?: string | null;
   created_at: string;
   lat: number | null;
   lng: number | null;
@@ -290,6 +294,8 @@ export type AttendanceGpsRequest = {
   status: 'pending' | 'approved' | 'rejected';
   reviewed_by: string | null;
   reviewed_at: string | null;
+  reviewed_by_name?: string | null;
+  review_note?: string | null;
   created_at: string;
 };
 

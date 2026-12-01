@@ -32,6 +32,7 @@ import {
 } from '@/lib/shift';
 import { fetchMyCompanyWeekOffConfig, holidayDatesByGender, leaveDatesByEmployee, weekOffDatesByGender } from '@/lib/weekOff';
 import { fetchAll, fetchLeavePolicy, leavePolicyActive } from '@/lib/leaveBalance';
+import { dayNote, notYetInDatabase, REASON_NOT_SAVED, type DayNote } from '@/lib/attendanceReasons';
 import { useSessionState } from '@/lib/useSessionState';
 import type { AttendanceLog, CompanyHoliday, Device, Employee, LeaveRequest, PayrollSummary, Shift } from '@/lib/types';
 import { ATTENDANCE_LOG_COLUMNS, PAYROLL_SUMMARY_COLUMNS } from '@/lib/types';
@@ -80,6 +81,8 @@ type Row = {
    * correction can be previewed with the same math as a live day. */
   resolvedShift: ResolvedShift;
   attendanceExempt: boolean;
+  /** Who changed this day by hand and why, or why it is about to change. */
+  note?: string;
 };
 
 /** A correction made in Correction mode but not written yet. Edits and deletes
@@ -97,7 +100,13 @@ type PendingChange =
       requestId?: string;
       error?: string;
     }
-  | { kind: 'delete'; row: Row; error?: string };
+  | { kind: 'delete'; row: Row; reason: string; error?: string };
+
+/** "Corrected by …: reason" under a row's Device value. */
+function RowNote({ note }: { note?: string }) {
+  if (!note) return null;
+  return <span className="mt-0.5 block w-max max-w-[220px] whitespace-normal break-words text-[11px] leading-snug text-slate-500 print:w-auto print:text-ink">{note}</span>;
+}
 
 /** Decimal hours -> "Xh Ym". */
 function fmtHrs(hours: number) {
@@ -195,6 +204,7 @@ function previewRow(r: Row, change: PendingChange, deviceName: string | null): R
       lateDepartureMinutes: 0,
       status: r.isHoliday ? 'Holiday' : r.shiftName === 'Week Off' ? 'Week Off' : 'Absent',
       device: 'Deleted by admin',
+      note: `Reason: ${change.reason}`,
     };
   }
   const logs = [
@@ -215,6 +225,7 @@ function previewRow(r: Row, change: PendingChange, deviceName: string | null): R
     earlyMinutes: exempt ? 0 : live.earlyMinutes,
     lateDepartureMinutes: exempt ? 0 : live.lateDepartureMinutes,
     device: deviceName ?? r.device,
+    note: `Reason: ${change.form.reason.trim()}`,
   };
 }
 
@@ -406,7 +417,10 @@ function EmployeeRangeModal({
                     <td className={td}>{fmtHrs(r.hours)}</td>
                     <td className={td}>{fmtHrs(r.overtime)}</td>
                     <td className={td}>{statusBadge(r)}</td>
-                    <td className={td}>{r.device}</td>
+                    <td className={td}>
+                      {r.device}
+                      <RowNote note={r.note} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -460,6 +474,8 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [summaries, setSummaries] = useState<PayrollSummary[]>([]);
+  // Who corrected or removed a day, and why, by Row.key.
+  const [dayNotes, setDayNotes] = useState<Map<string, DayNote>>(new Map());
   const [logs, setLogs] = useState<AttendanceLog[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
   // Options for the correction dialog's device picker — only devices that
@@ -561,7 +577,12 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       ),
       supabase.from('company_holidays').select('*').gte('holiday_date', from).lte('holiday_date', to),
       supabase.from('leave_requests').select('*').eq('status', 'approved').lte('start_date', to).gte('end_date', from),
-    ]).then(([summaries, logs, rosterRows, holidaysRes, leaveRes]) => {
+      // Asked for on its own: where these columns are not in the database yet, only the notes are missing.
+      fetchAll<DayNote & { employee_id: string; work_date: string }>((a, b) =>
+        supabase.from('payroll_summaries').select('employee_id, work_date, corrected_by_name, correction_reason').eq('manually_corrected', true).gte('work_date', from).lte('work_date', to).order('id').range(a, b)
+      ),
+    ]).then(([summaries, logs, rosterRows, holidaysRes, leaveRes, notes]) => {
+      setDayNotes(new Map(notes.map(n => [`${n.employee_id}-${n.work_date}`, n])));
       // Rows a correction on another date has superseded are left out.
       setSummaries(withoutSupersededSummaries(summaries));
       setLogs(logs);
@@ -705,7 +726,8 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
         const shiftEnd = isWeekOff(resolved) ? null : resolved.end_time.slice(0, 5);
         const shiftTime = shiftStart && shiftEnd ? `${shiftStart}–${shiftEnd}` : null;
         const shiftLabel = shiftTime ? `${shiftName} (${shiftTime})` : shiftName;
-        const rowBase = { employeeId: emp.id, shiftStart, shiftEnd, resolvedShift: resolved, attendanceExempt: !!emp.attendance_exempt };
+        const note = summary?.manually_corrected ? dayNote(deleted, dayNotes.get(`${emp.id}-${day}`)) : undefined;
+        const rowBase = { employeeId: emp.id, shiftStart, shiftEnd, resolvedShift: resolved, attendanceExempt: !!emp.attendance_exempt, note };
 
         // Early-arrival / late-departure aren't stored on the summary row —
         // derive them live from check_in/check_out against the shift.
@@ -788,7 +810,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
             date: day,
             enrollId: emp.fingerprint_id ?? '—',
             employeeName: emp.name,
-            device: deleted ? 'Deleted by admin' : 'N/A',
+            device: 'N/A',
             deviceId: null,
             isHoliday,
             shiftLabel,
@@ -832,7 +854,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
         if (!bId) return -1;
         return aId.localeCompare(bId, undefined, { numeric: true, sensitivity: 'base' });
       });
-  }, [scopedEmployees, summaries, logs, devices, shifts, from, to, status, dailyShiftByDate, weekOffDatesFor, leaveByEmployee, weeklyPattern]);
+  }, [scopedEmployees, summaries, dayNotes, logs, devices, shifts, from, to, status, dailyShiftByDate, weekOffDatesFor, leaveByEmployee, weeklyPattern]);
 
   // "All Employees" is a one-line-per-person summary: just each employee's
   // row for today (or, for a range that doesn't include today, the range's
@@ -946,6 +968,8 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
         deviceId: r.deviceId ?? '',
       });
     }
+    // A removal being looked at again keeps the reason typed for it.
+    if (staged?.kind === 'delete') setFixForm(f => ({ ...f, reason: staged.reason }));
     setFixRow(r);
   }
 
@@ -996,6 +1020,10 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       setFixError('Check-out is more than 24 hours after check-in — that can\'t be right for a single day. Check the date and the "Next day" box.');
       return;
     }
+    if (!fixForm.reason.trim()) {
+      setFixError('Type a reason.');
+      return;
+    }
     stageChange({ kind: 'edit', row: fixRow, form: fixForm, inTs, outTs });
   }
 
@@ -1003,7 +1031,12 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
   // until Save changes.
   function deleteAttendance() {
     if (!fixRow) return;
-    stageChange({ kind: 'delete', row: fixRow });
+    const reason = fixForm.reason.trim();
+    if (!reason) {
+      setFixError('Type a reason for deleting this day.');
+      return;
+    }
+    stageChange({ kind: 'delete', row: fixRow, reason });
   }
 
   /** Writes one staged change. Returns the change with `error` set if it
@@ -1016,14 +1049,18 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
    * nightly recompute. No second person: the reviewer is the admin doing it.
    *
    * A delete saves the day as a locked (manually_corrected) row with no
-   * times — see isDeletedDay() in lib/shift.ts. The punches themselves are
+   * times, with who and why (remove_attendance_day()) — see isDeletedDay() in lib/shift.ts. The punches themselves are
    * not removed: the device would only sync them back, and they stay visible
    * in the day's punch history. compute_payroll_summaries() never touches a
    * corrected row, so the deletion holds. company_id is stamped by the
    * table's insert trigger. */
-  async function writeChange(change: PendingChange): Promise<PendingChange | null> {
+  async function writeChange(change: PendingChange, reasonDropped: () => void): Promise<PendingChange | null> {
     const r = change.row;
     if (change.kind === 'delete') {
+      const removed = await supabase.rpc('remove_attendance_day', { p_employee_id: r.employeeId, p_work_date: r.date, p_reason: change.reason, p_shift_name: r.shiftName });
+      if (!removed.error) return null;
+      if (!notYetInDatabase(removed.error)) return { ...change, error: `Could not delete: ${removed.error.message}` };
+      // The database has no remove_attendance_day() yet: the row is written directly, as before.
       const { error } = await supabase.from('payroll_summaries').upsert(
         {
           employee_id: r.employeeId,
@@ -1043,7 +1080,9 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
         },
         { onConflict: 'employee_id,work_date' }
       );
-      return error ? { ...change, error: `Could not delete: ${error.message}` } : null;
+      if (error) return { ...change, error: `Could not delete: ${error.message}` };
+      reasonDropped();
+      return null;
     }
     let requestId = change.requestId;
     if (!requestId) {
@@ -1054,7 +1093,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
           work_date: r.date,
           requested_check_in: change.inTs,
           requested_check_out: change.outTs,
-          reason: change.form.reason.trim() || null,
+          reason: change.form.reason.trim(),
           device_id: change.form.deviceId || null,
         })
         .select('id')
@@ -1074,16 +1113,17 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
     setSavingAll(true);
     setSavedNotice(null);
     const failed = new Map<string, PendingChange>();
+    let dropped = false;
     for (let i = 0; i < changes.length; i++) {
       setSaveProgress(i + 1);
-      const result = await writeChange(changes[i]);
+      const result = await writeChange(changes[i], () => (dropped = true));
       if (result) failed.set(result.row.key, result);
     }
     const saved = changes.length - failed.size;
     setPending(failed);
     setSavingAll(false);
     if (saved > 0) setRefreshTick(t => t + 1);
-    if (failed.size === 0) setSavedNotice(`${saved} change${saved === 1 ? '' : 's'} saved`);
+    if (failed.size === 0) setSavedNotice(`${saved} change${saved === 1 ? '' : 's'} saved${dropped ? `. ${REASON_NOT_SAVED}` : ''}`);
     return failed.size === 0;
   }
 
@@ -1200,6 +1240,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       'Overtime',
       'Status',
       'Device',
+      'Correction',
     ];
     const lines = rangeRows.map(r => [
       r.date,
@@ -1217,6 +1258,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       r.overtime.toFixed(1),
       r.status,
       r.device,
+      r.note ?? '',
     ]);
     // lines is built from rangeRows in the same order (sorted by enrollId —
     // see the .sort() above — so each employee's whole date range is one
@@ -1596,6 +1638,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
                       Undo
                     </button>
                   )}
+                  <RowNote note={r.note} />
                   {change?.error && <span className="block whitespace-normal text-[10px] text-critical-text print:hidden">{change.error}</span>}
                 </td>
               </tr>
@@ -1908,11 +1951,15 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
 
             <div className="mt-3">
               <label className="mb-1 block text-xs font-medium text-slate-600">
-                Reason <span className="font-normal text-slate-400">(optional)</span>
+                Reason
               </label>
               <input
+                aria-label="Reason"
                 value={fixForm.reason}
-                onChange={e => setFixForm(f => ({ ...f, reason: e.target.value }))}
+                onChange={e => {
+                  setFixError(null);
+                  setFixForm(f => ({ ...f, reason: e.target.value }));
+                }}
                 placeholder="e.g. forgot to punch out"
                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
               />
