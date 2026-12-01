@@ -2,23 +2,12 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { isMissingTable, loadProblem } from './kpiLoad';
 
-// How a month stands for the signed-in employee once their company publishes KPI months (admin-web/lib/useKpiMonths.ts
-// and lib/kpiPublish.ts: keep in step). Publishing is done on the website; the phone only shows it.
+import { MONTHS_MIGRATION, type Figure } from './kpiPublish';
 
-const MONTHS_MIGRATION = '20261201200000_kpi_months.sql';
+// How a month stands for the signed-in employee once their company publishes KPI months (admin-web/lib/useKpiMonths.ts:
+// keep in step). Admin and HR review and publish on KpiReviewScreen.
 
-/** One KPI as published, already written out in words. */
-export type Figure = {
-  kpi: string;
-  name: string;
-  group: string;
-  source: string;
-  value: number | null;
-  shown: string;
-  detail: string;
-  target: string;
-  standing: 'met' | 'below' | 'above' | 'progress' | 'nodata' | null;
-};
+export type { Figure };
 
 export type MonthFor = {
   loaded: boolean;

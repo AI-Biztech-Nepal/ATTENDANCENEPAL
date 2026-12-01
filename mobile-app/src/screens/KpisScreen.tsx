@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../theme';
 import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '../lib/calendar';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
@@ -21,8 +22,10 @@ import { useFeedbackMonth } from '../lib/useFeedbackKpi';
 import { useColleagueMonth } from '../lib/useColleagueKpi';
 import { useOwnKpis } from '../lib/useOwnKpis';
 import { useOwnMonth } from '../lib/useOwnKpiValues';
+import { useKpiMonths } from '../lib/useKpiMonths';
+import { monthStanding } from '../lib/kpiPublish';
 import type { Employee } from '../types';
-import { LoadProblems, Message, MonthStepper, Page, SLATE } from '../components/kpi/KpiUi';
+import { Button, LoadProblems, Message, MonthStepper, Page, SLATE } from '../components/kpi/KpiUi';
 import { PickerField } from '../components/kpi/FormParts';
 
 /**
@@ -53,6 +56,13 @@ export default function KpisScreen({ navigation }: any) {
   const feedback = useFeedbackMonth(start, end, (isKpiOn('feedback', settings) || isKpiOn('nps', settings)) && begun);
   const colleagues = useColleagueMonth(start, end, COLLEAGUE_KPIS.some(id => isKpiOn(id, settings)) && begun);
   const rebooking = useRebooking(start, end, isKpiOn('rebooking', settings) && begun);
+  // Whether the month is published, read again on coming back from Review and publish.
+  const months = useKpiMonths();
+  const reloadMonths = months.reload;
+  useFocusEffect(useCallback(() => reloadMonths(), [reloadMonths]));
+  const standing = monthStanding(months.months, start, end);
+  const asked = standing.kind === 'published' && !!standing.month.asked_at;
+  const pill = standing.kind === 'open' ? null : standing.kind === 'reopened' ? 'Reopened' : standing.kind === 'other' ? 'Published by the other calendar' : asked ? 'Published · reopening asked' : 'Published';
 
   const departments = useMemo(() => [...new Set(employees.map(e => e.department).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b)), [employees]);
   // A department that is not in the new month's list is the same as "all".
@@ -128,6 +138,14 @@ export default function KpisScreen({ navigation }: any) {
           <Text style={s.thisMonthText}>This month</Text>
         </TouchableOpacity>
       ) : null}
+      <View style={s.publishRow}>
+        {pill ? (
+          <View style={[s.pill, standing.kind === 'published' && !asked ? s.pillGood : s.pillWarn]}>
+            <Text style={[s.pillText, { color: standing.kind === 'published' && !asked ? colors.goodText : colors.warningText }]}>{pill}</Text>
+          </View>
+        ) : null}
+        <Button label="Review and publish" onPress={() => navigation.navigate('KpiReview', { start })} />
+      </View>
       <View style={{ gap: 10 }}>
         <TextInput
           accessibilityLabel="Search employees"
@@ -205,6 +223,11 @@ function subtitle(emp: Employee, kpi: AttendanceKpi | undefined) {
 const s = StyleSheet.create({
   thisMonth: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: colors.white },
   thisMonthText: { fontSize: 14, fontWeight: '700', color: SLATE[700] },
+  publishRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },
+  pill: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  pillGood: { backgroundColor: colors.goodBg },
+  pillWarn: { backgroundColor: colors.warningBg },
+  pillText: { fontSize: 12, fontWeight: '800' },
   search: { minHeight: 48, borderRadius: 10, borderWidth: 1, borderColor: '#cbd5e1', backgroundColor: colors.white, paddingHorizontal: 12, fontSize: 15, color: colors.ink },
   state: { textAlign: 'center', paddingVertical: 28, fontSize: 14, color: SLATE[600] },
   card: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.slate200, paddingHorizontal: 16, paddingVertical: 14 },

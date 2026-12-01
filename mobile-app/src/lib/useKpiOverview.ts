@@ -1,7 +1,7 @@
 // Ported from admin-web/lib/useKpiOverview.ts — keep the two in step (see mobile-app/README.md, "Shared logic").
 import { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
-import { fetchAll } from './leaveBalance';
+import { fetchAllChecked } from './kpiLoad';
 import { fetchMyCompanyWeekOffConfig } from './weekOff';
 import { nepalTodayIso } from './shift';
 import { computeAttendanceKpis, type AttendanceKpi } from './kpi';
@@ -15,6 +15,8 @@ export type KpiBase = {
   shifts: Shift[];
   weeklyPatternRows: { employee_id: string; weekday: number; shift_id: string | null }[];
   weeklyOffDay: number | null;
+  /** Set when the shifts or weekly patterns could not be read, so lateness may be wrong. */
+  problem: string;
 };
 
 /** What one month needs. `key` says which month it is, so a slow answer for a month the page has
@@ -26,6 +28,8 @@ export type KpiMonthData = {
   dailyShiftRows: { employee_id: string; work_date: string; shift_id: string | null }[];
   holidays: CompanyHoliday[];
   leave: { employee_id: string; start_date: string; end_date: string }[];
+  /** Set when one of the reads failed, so the month's attendance may be incomplete. */
+  problem: string;
 };
 
 /** The people and settings behind the numbers. With an `employeeId` it is that one person (whatever their
@@ -47,6 +51,7 @@ export async function fetchKpiBase(employeeId?: string): Promise<{ base: KpiBase
       shifts: (shifts.data ?? []) as Shift[],
       weeklyPatternRows: (patternRows.data ?? []) as KpiBase['weeklyPatternRows'],
       weeklyOffDay: config.weeklyOffDay,
+      problem: shifts.error || patternRows.error ? `Could not load the shifts: ${(shifts.error ?? patternRows.error)!.message}.` : '',
     },
   };
 }
@@ -56,12 +61,12 @@ export async function fetchKpiBase(employeeId?: string): Promise<{ base: KpiBase
  * before, and an overnight shift ends the morning after. */
 export async function fetchKpiMonth(start: string, end: string, employeeId?: string): Promise<KpiMonthData> {
   const [summaries, logs, dailyShiftRows, holidays, leave] = await Promise.all([
-    fetchAll<PayrollSummary>((a, b) => {
+    fetchAllChecked<PayrollSummary>((a, b) => {
       let q = supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', start).lte('work_date', end);
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
-    }),
-    fetchAll<AttendanceLog>((a, b) => {
+    }, 'the payroll days'),
+    fetchAllChecked<AttendanceLog>((a, b) => {
       let q = supabase
         .from('attendance_logs')
         .select(ATTENDANCE_LOG_COLUMNS)
@@ -69,12 +74,12 @@ export async function fetchKpiMonth(start: string, end: string, employeeId?: str
         .lte('punch_time', `${addDays(end, 1)}T23:59:59Z`);
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
-    }),
-    fetchAll<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) => {
+    }, 'the check-ins'),
+    fetchAllChecked<{ employee_id: string; work_date: string; shift_id: string | null }>((a, b) => {
       let q = supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', start).lte('work_date', end);
       if (employeeId) q = q.eq('employee_id', employeeId);
       return q.range(a, b);
-    }),
+    }, 'the daily shifts'),
     supabase.from('company_holidays').select('*').gte('holiday_date', start).lte('holiday_date', end),
     (() => {
       let q = supabase.from('leave_requests').select('employee_id, start_date, end_date').eq('status', 'approved').lte('start_date', end).gte('end_date', start);
@@ -82,13 +87,15 @@ export async function fetchKpiMonth(start: string, end: string, employeeId?: str
       return q;
     })(),
   ]);
+  const other = holidays.error ?? leave.error;
   return {
     key: `${start}|${end}`,
-    summaries,
-    logs,
-    dailyShiftRows,
+    summaries: summaries.rows,
+    logs: logs.rows,
+    dailyShiftRows: dailyShiftRows.rows,
     holidays: (holidays.data ?? []) as CompanyHoliday[],
     leave: (leave.data ?? []) as KpiMonthData['leave'],
+    problem: summaries.error || logs.error || dailyShiftRows.error || (other ? `Could not load the holidays and leave: ${other.message}.` : ''),
   };
 }
 
@@ -99,6 +106,8 @@ export type KpiOverview = {
   employees: Employee[];
   attendance: Map<string, AttendanceKpi>;
   today: string;
+  /** Set when something behind the attendance figures could not be read. */
+  problem: string;
 };
 
 /**
@@ -160,5 +169,6 @@ export function useKpiOverview(start: string, end: string): KpiOverview {
     });
   }, [base, month, employees, start, end, today]);
 
-  return { loading: !attendance && !error, error, employees, attendance: attendance ?? new Map(), today };
+  const problem = base?.problem || (month?.key === `${start}|${end}` ? month.problem : '');
+  return { loading: !attendance && !error, error, employees, attendance: attendance ?? new Map(), today, problem };
 }

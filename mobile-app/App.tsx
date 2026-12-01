@@ -40,6 +40,7 @@ import EmployeeMoreScreen from './src/screens/EmployeeMoreScreen';
 import MyKpisScreen from './src/screens/MyKpisScreen';
 import KpisScreen from './src/screens/KpisScreen';
 import KpiPersonScreen from './src/screens/KpiPersonScreen';
+import KpiReviewScreen from './src/screens/KpiReviewScreen';
 import AdminHeader from './src/navigation/AdminHeader';
 import EmployeeHeader from './src/navigation/EmployeeHeader';
 import UpdateBanner from './src/components/UpdateBanner';
@@ -226,6 +227,7 @@ function KpisStackScreen() {
     <KpisAdminStack.Navigator screenOptions={adminStackOptions}>
       <KpisAdminStack.Screen name="Kpis" component={KpisScreen} options={{ title: 'KPIs' }} />
       <KpisAdminStack.Screen name="KpiPerson" component={KpiPersonScreen} options={{ title: 'KPIs' }} />
+      <KpisAdminStack.Screen name="KpiReview" component={KpiReviewScreen} options={{ title: 'Review' }} />
     </KpisAdminStack.Navigator>
   );
 }

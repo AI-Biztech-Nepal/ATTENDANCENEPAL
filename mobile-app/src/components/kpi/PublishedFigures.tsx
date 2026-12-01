@@ -4,7 +4,7 @@ import { colors } from '../../theme';
 import type { Figure } from '../../lib/useMonthFor';
 import { Card, Message, SLATE } from './KpiUi';
 
-const STANDING: Record<NonNullable<Figure['standing']>, { text: string; bg: string; ink: string }> = {
+export const STANDING: Record<NonNullable<Figure['standing']>, { text: string; bg: string; ink: string }> = {
   met: { text: 'Met', bg: '#ecfdf5', ink: '#065f46' },
   below: { text: 'Below target', bg: '#ffedd5', ink: '#9a3412' },
   above: { text: 'Above target', bg: '#ffedd5', ink: '#9a3412' },

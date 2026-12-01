@@ -197,6 +197,18 @@ export function formatAdDate(adKey: string | null | undefined, system: CalendarS
   return NepaliDate.fromAD(new Date(Number(y), Number(mo) - 1, Number(d))).format('D MMMM YYYY');
 }
 
+/** A full ISO timestamp's clock time: the same whatever the calendar. (Same as admin-web/lib/calendar.ts.) */
+export function formatTime(value: string | null | undefined): string {
+  if (!value) return '—';
+  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/** A full ISO timestamp as "<date in the active calendar> · <time>". (Same as admin-web/lib/calendar.ts.) */
+export function formatDateTime(value: string | null | undefined, system: CalendarSystem): string {
+  if (!value) return '—';
+  return `${formatAdDate(localDateKey(value), system)} · ${formatTime(value)}`;
+}
+
 /** A date in BOTH calendars at once, the active one first — "12 Baisakh 2050 BS · 24 Apr 1993 AD". For dates
  * where either calendar matters (a date of birth); everything else follows the AD/BS switch. Only one date is
  * ever stored (AD): the other is computed from it, so the two can never disagree. A date the Nepali calendar
