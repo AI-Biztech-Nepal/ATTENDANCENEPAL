@@ -3,8 +3,8 @@ import NepaliDate from 'nepali-date-converter';
 import type { CalendarSystem } from './calendar';
 import { addDays } from './taskClock';
 
-// KPI 2, services performed. The numbers come from service_records, which the Import section fills from the
-// company's booking file. Plain code with no network, so it can be tested on its own; useServiceKpi.ts reads the rows.
+// KPI 2, services performed: counting, bars and the words for it. A service is a task done (lib/taskKpi.ts). Plain code
+// with no network, so it can be tested on its own.
 
 /** How many services each person performed, from rows of `{ employee_id }`. */
 export function countByEmployee(rows: { employee_id: string }[]): Map<string, number> {

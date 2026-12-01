@@ -36,8 +36,8 @@ type Failure = { code?: string; message?: string } | null;
 
 /**
  * Every visit, to anyone and with no end, by the guests the signed-in person served from `from` to `servedTo`. This is how
- * an employee reads bookings: the table holds the guests' phone numbers, so they cannot read it. Their own visits bring the
- * row's id and the guest's name; someone else's only needs to be "not mine": it counts as a return, whoever performed it.
+ * an employee reads visits: they cannot read the Service log. Their own visits bring the row's id and the guest's reference
+ * number; someone else's only needs to be "not mine": it counts as a return, whoever performed it.
  */
 export async function fetchMyVisits(employeeId: string, from: string, servedTo: string): Promise<{ visits: ReportVisit[]; error: string }> {
   const got = await fetchAllChecked<ReportVisit & { mine: boolean }>(

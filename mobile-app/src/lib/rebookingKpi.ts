@@ -1,7 +1,7 @@
 // Ported from admin-web/lib/rebookingKpi.ts — keep the two in step (see mobile-app/README.md, "Shared logic").
 // KPI 5, rebooking rate: of the customers an employee served in a month, how many came back. Plain code with no
-// network, so it can be tested on its own; useRebookingKpi.ts reads the rows. A customer is the key the import made from
-// their phone number or name (customer_key), which tells that two services were for the same person.
+// network, so it can be tested on its own; useRebookingKpi.ts reads the rows. A customer is told apart by a key
+// (customer_key): their reference number in the Service log, or the code on a booking imported before the import was removed.
 
 /** One service for a customer: who performed it, which customer, on which day (AD date key). */
 export type CustomerVisit = { employee_id: string; customer_key: string; performed_on: string };

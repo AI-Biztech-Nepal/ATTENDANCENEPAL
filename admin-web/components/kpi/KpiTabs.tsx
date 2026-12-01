@@ -6,14 +6,13 @@ import { isKpiOn, type KpiId } from '@/lib/kpiSettings';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 
 // The sections of one person's KPIs (/kpis/<employee>/...). Each is its own page, so these are links (the current
-// one is marked with aria-current), not in-page tabs. Import is for the whole company and shows the same on every
-// person's page. A section whose KPIs this company turned off is left out, unless it is the page being looked at.
+// one is marked with aria-current), not in-page tabs. A section whose KPIs this company turned off is left out, unless
+// it is the page being looked at.
 // The month on screen (`?date=`) is carried from one section to the next.
 const SECTIONS: { path: string; label: string; uses?: KpiId[] }[] = [
   { path: '', label: 'Overview' },
   { path: '/feedback', label: 'Customer feedback', uses: ['feedback', 'nps'] },
   { path: '/reviews', label: 'Colleague reviews', uses: ['peers', 'manager', 'clevel', 'training'] },
-  { path: '/import', label: 'Import', uses: ['services', 'rebooking', 'utilisation'] },
 ];
 
 export default function KpiTabs() {

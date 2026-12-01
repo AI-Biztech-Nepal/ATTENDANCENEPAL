@@ -244,7 +244,7 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
           />
           {guests.map((g, i) => (
             <View key={g.key} style={r.formRow}>
-              {g.name ? <GuestRowName name={g.name} anchorId={g.anchorId} /> : <Text style={r.rowTitle}>{`${words.One} ${i + 1}`}</Text>}
+              <Text style={r.rowTitle}>{g.ref ? `${words.One} ${g.ref}` : `${words.One} (imported) ${i + 1}`}</Text>
               <View style={r.rowFacts}>
               <Fact>First visit {day(g.first)}</Fact>
               <Fact>
@@ -264,11 +264,6 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
       )}
     </Gate>
   );
-}
-
-/** The guests' names are tappable; this wraps a row's name so the history opens (the guest list above shows the plain name when there is no row to open from). */
-export function GuestRowName({ name, anchorId }: { name: string; anchorId: string | null }) {
-  return <GuestName name={name} anchor={anchorId ? { serviceId: anchorId } : null} big />;
 }
 
 // ---------------------------------------------------------------------------

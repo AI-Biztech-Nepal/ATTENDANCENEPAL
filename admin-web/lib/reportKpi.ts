@@ -1,6 +1,6 @@
 // What sits behind a KPI card on a person's page: the lines of the report that opens when a card is clicked. Plain code
-// with no network, so it can be tested on its own; useKpiReport.ts reads the rows. A guest is told apart by the key the
-// import made from their phone number or name, and shown by their name when the file had one.
+// with no network, so it can be tested on its own; useKpiReport.ts reads the rows. A guest is known by their reference
+// number in the Service log, never by name.
 
 import type { CustomerVisit } from './rebookingKpi';
 
@@ -10,17 +10,14 @@ export type ReportKind = 'attendance' | 'services' | 'rebooking' | 'utilisation'
 /** 'back' = came back (on any later day, with anyone); 'not_yet' = has not come back so far. */
 export type GuestState = 'back' | 'not_yet';
 
-/** A visit as the rebooking report reads it: the person's own visits also bring the guest's name and the row's id, so the
- * guest can be named and their history opened. */
-export type ReportVisit = CustomerVisit & { id?: string; customer_name?: string | null };
+/** A visit as the rebooking report reads it: one from the Service log also brings the customer's reference number. */
+export type ReportVisit = CustomerVisit & { id?: string; customer_ref?: string | null };
 
 export type GuestLine = {
-  /** Tells one guest from another: the import's key for an admin, a stand-in for an employee. Never shown. */
+  /** Tells one guest from another: the visit's key for an admin, a stand-in for an employee. Never shown. */
   key: string;
-  /** The guest's name from the bookings file, or null when the file had none (older imports). */
-  name: string | null;
-  /** One of the person's own visits with this guest, to open the guest's history from; null when not known. */
-  anchorId: string | null;
+  /** The guest's reference number in the Service log, or null for one known only from an imported booking. */
+  ref: string | null;
   /** The person's first service for this guest in the month, and how many they did for them in it. */
   first: string;
   visits: number;
@@ -36,7 +33,7 @@ export type GuestLine = {
  */
 export function rebookingGuests(visits: ReportVisit[], employeeId: string, start: string, end: string): GuestLine[] {
   const days = new Map<string, string[]>();
-  const mine = new Map<string, { first: string; visits: number; name: string | null; anchorId: string | null }>();
+  const mine = new Map<string, { first: string; visits: number; ref: string | null }>();
   for (const v of visits) {
     if (!v.customer_key) continue;
     const list = days.get(v.customer_key) ?? [];
@@ -44,20 +41,17 @@ export function rebookingGuests(visits: ReportVisit[], employeeId: string, start
     days.set(v.customer_key, list);
     if (v.employee_id !== employeeId || v.performed_on < start || v.performed_on > end) continue;
     const m = mine.get(v.customer_key);
-    const name = v.customer_name?.trim() || null;
-    if (!m) mine.set(v.customer_key, { first: v.performed_on, visits: 1, name, anchorId: v.id ?? null });
+    if (!m) mine.set(v.customer_key, { first: v.performed_on, visits: 1, ref: v.customer_ref ?? null });
     else {
       m.visits += 1;
       if (v.performed_on < m.first) m.first = v.performed_on;
-      if (!m.name && name) m.name = name;
-      if (!m.anchorId && v.id) m.anchorId = v.id;
     }
   }
   const out: GuestLine[] = [];
   for (const [key, m] of mine) {
     const later = (days.get(key) ?? []).filter(d => d > m.first).sort();
     const returnedOn = later[0] ?? null;
-    out.push({ key, name: m.name, anchorId: m.anchorId, first: m.first, visits: m.visits, returnedOn, state: returnedOn ? 'back' : 'not_yet' });
+    out.push({ key, ref: m.ref, first: m.first, visits: m.visits, returnedOn, state: returnedOn ? 'back' : 'not_yet' });
   }
-  return out.sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : (a.name ?? a.key).localeCompare(b.name ?? b.key)));
+  return out.sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : (a.ref ?? a.key).localeCompare(b.ref ?? b.key, undefined, { numeric: true })));
 }

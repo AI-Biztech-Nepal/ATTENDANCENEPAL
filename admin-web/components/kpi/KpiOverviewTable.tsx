@@ -138,7 +138,7 @@ export default function KpiOverviewTable({ groups, employees, attendance, tasks,
 }
 
 /** What a dash says to a screen reader when its numbers could not be read (the note above the table says why), so it never
- * claims "nothing imported" for data that is only out of reach. */
+ * claims "nothing logged" for data that is only out of reach. */
 const UNREAD = 'Could not be read';
 
 function subtitle(emp: Employee, kpi: AttendanceKpi | undefined) {
@@ -197,13 +197,13 @@ function ServicesCell({ group, first, loading, byEmployee, unread, employeeId, n
 }
 
 /** Of the customers this person served in the month, the share who booked again, with the numbers under it. A dash says
- * why there is nothing to show (not imported, no customer names, no customers) for screen readers. */
+ * why there is nothing to show (nothing logged, no customers) for screen readers. */
 function RebookingCell({ group, first, loading, byEmployee, reason, unread, employeeId, notStarted }: { group: KpiGroup; first: boolean; loading: boolean; byEmployee: Map<string, Rebooking> | null; reason: RebookingReason; unread: boolean; employeeId: string; notStarted: boolean }) {
   const cell = `px-3 py-3.5 text-center align-middle ${first ? 'border-l border-slate-100' : ''}`;
   const r = byEmployee?.get(employeeId);
   const pct = r ? rebookingPct(r) : null;
   if (loading || notStarted || unread || reason || !r || pct == null) {
-    const why = loading ? 'Loading' : notStarted ? 'Month has not started' : unread ? UNREAD : reason === 'nocodes' ? 'No customer names in the file' : reason === 'none' ? group.emptyNote : 'No customers';
+    const why = loading ? 'Loading' : notStarted ? 'Month has not started' : unread ? UNREAD : reason === 'none' ? group.emptyNote : 'No customers';
     return (
       <td className={cell}>
         <div className="text-[15px] font-bold text-slate-600">

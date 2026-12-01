@@ -272,13 +272,7 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
                 {guests.map((g, i) => (
                   <tr key={g.key} className="border-b border-slate-100">
                     <th scope="row" className={`${TD} whitespace-nowrap font-semibold text-ink`}>
-                      {g.name ? (
-                        <GuestName name={g.name} anchor={g.anchorId ? { serviceId: g.anchorId } : null} />
-                      ) : (
-                        <span title={words.t('Imported before customer names were kept: import the file again to see the name.')}>
-                          {words.One} {i + 1}
-                        </span>
-                      )}
+                      {g.ref ? `${words.One} ${g.ref}` : <span title="From an imported booking">{words.One} (imported) {i + 1}</span>}
                     </th>
                     <td className={`${TD} whitespace-nowrap text-slate-700`}>{day(g.first)}</td>
                     <td className={`${TD} text-center tabular-nums`}>{g.visits}</td>

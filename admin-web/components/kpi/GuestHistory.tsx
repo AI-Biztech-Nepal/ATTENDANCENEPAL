@@ -8,8 +8,7 @@ import { formatAdDate } from '@/lib/calendar';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 import { summariseGuest, useGuestHistory, type GuestAnchor } from '@/lib/guestHistory';
 
-// A guest's name, clickable, and the history it opens: every visit from the bookings file and every feedback form for that
-// guest. A page puts <GuestHistoryProvider> around its content so a click opens the history in a pop-up; inside a KPI report
+// A guest's name, clickable, and the history it opens: every feedback form typed for that guest. A page puts <GuestHistoryProvider> around its content so a click opens the history in a pop-up; inside a KPI report
 // pop-up, the report swaps itself for the history instead (see KpiReportDialog), through the same context.
 
 type OpenGuest = (anchor: GuestAnchor, name: string) => void;
@@ -51,9 +50,7 @@ export function GuestHistoryProvider({ children }: { children: React.ReactNode }
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** The history itself: who the guest is, a few numbers, then every visit and feedback form, newest first. */
+/** The history itself: who the guest is, a few numbers, then every feedback form, newest first. */
 export function GuestHistoryBody({ anchor }: { anchor: GuestAnchor }) {
   const { system } = useCalendarSystem();
   const { words } = useKpiSettings();
@@ -76,12 +73,11 @@ export function GuestHistoryBody({ anchor }: { anchor: GuestAnchor }) {
   return (
     <div data-guest-history>
       {contact.length > 0 && <p className="m-0 mb-3 text-[13.5px] font-semibold text-slate-700">{contact.join(' · ')}</p>}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[
-          { label: 'Visits', value: String(s.visits) },
           { label: 'Feedback forms', value: String(s.forms) },
           { label: 'Average rating', value: s.average != null ? `${s.average.toFixed(1)} / 5` : '–' },
-          { label: 'Last seen', value: s.lastDay ? formatAdDate(s.lastDay, system) : '–', small: true },
+          { label: 'Last form', value: s.lastDay ? formatAdDate(s.lastDay, system) : '–', small: true },
         ].map(t => (
           <div key={t.label} className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
             <div className={`${t.small ? 'text-[17px]' : 'text-[26px]'} font-extrabold leading-tight tabular-nums text-ink`}>{t.value}</div>
@@ -97,33 +93,22 @@ export function GuestHistoryBody({ anchor }: { anchor: GuestAnchor }) {
           <h3 className="m-0 mb-1.5 mt-5 text-[13px] font-extrabold text-ink">History</h3>
           <ol aria-label={`${history.name ?? words.One}'s history`} className="m-0 list-none p-0">
             {s.entries.map(e => (
-              <li key={`${e.kind}-${e.id}`} className="border-b border-slate-100 py-3 last:border-0">
+              <li key={e.id} className="border-b border-slate-100 py-3 last:border-0">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-slate-600">
                   <span className="font-bold text-slate-700">{day(e.day)}</span>
-                  {e.kind === 'visit' ? (
-                    <>
-                      <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-[12px] font-bold text-teal-800">Visit</span>
-                      <span className="font-semibold text-ink">{e.service ?? 'Service not named'}</span>
-                      {e.minutes != null && <span>{plural(e.minutes, 'minute', 'minutes')}</span>}
-                    </>
+                  {e.rating != null ? (
+                    <span role="img" aria-label={`Rating ${e.rating} of 5`} className="text-[15px] tracking-wider" style={{ color: KPI_COLORS.warn }}>
+                      {'★'.repeat(e.rating)}
+                      <span className="text-slate-300">{'★'.repeat(5 - e.rating)}</span>
+                    </span>
                   ) : (
-                    <>
-                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[12px] font-bold text-amber-800">Feedback form</span>
-                      {e.rating != null ? (
-                        <span role="img" aria-label={`Rating ${e.rating} of 5`} className="text-[15px] tracking-wider" style={{ color: KPI_COLORS.warn }}>
-                          {'★'.repeat(e.rating)}
-                          <span className="text-slate-300">{'★'.repeat(5 - e.rating)}</span>
-                        </span>
-                      ) : (
-                        <span>No rating</span>
-                      )}
-                      {e.recommend != null && <span>Would recommend: {e.recommend} out of 10</span>}
-                      {e.reference && <span>{e.reference}</span>}
-                    </>
+                    <span>No rating</span>
                   )}
+                  {e.recommend != null && <span>Would recommend: {e.recommend} out of 10</span>}
+                  {e.reference && <span>{e.reference}</span>}
                   {e.employee_name && <span>with {e.employee_name}</span>}
                 </div>
-                {e.kind === 'form' && e.comment && <p className="m-0 mt-1 whitespace-pre-line text-sm leading-relaxed text-ink">{e.comment}</p>}
+                {e.comment && <p className="m-0 mt-1 whitespace-pre-line text-sm leading-relaxed text-ink">{e.comment}</p>}
               </li>
             ))}
           </ol>

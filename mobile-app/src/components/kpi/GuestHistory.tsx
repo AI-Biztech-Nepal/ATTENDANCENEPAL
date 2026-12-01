@@ -9,7 +9,7 @@ import { summariseGuest, useGuestHistory, type GuestAnchor } from '../../lib/gue
 import { KPI_COLORS } from './KpiCharts';
 import { Sheet, SLATE } from './KpiUi';
 
-// A guest's name, tappable, and the history it opens: every visit from the bookings file and every feedback form for that guest. A screen puts
+// A guest's name, tappable, and the history it opens: every feedback form typed for that guest. A screen puts
 // <GuestHistoryProvider> around its content so a tap opens the history in a sheet; inside a KPI report the report swaps itself for the history
 // instead (see KpiReports.tsx), through the same context. Same idea as admin-web/components/kpi/GuestHistory.tsx.
 
@@ -45,9 +45,7 @@ export function GuestHistoryProvider({ children }: { children: React.ReactNode }
   );
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
-/** The history itself: who the guest is, a few numbers, then every visit and feedback form, newest first. */
+/** The history itself: who the guest is, a few numbers, then every feedback form, newest first. */
 export function GuestHistoryBody({ anchor }: { anchor: GuestAnchor }) {
   const { system } = useCalendarSystem();
   const { words } = useKpiSettings();
@@ -69,10 +67,9 @@ export function GuestHistoryBody({ anchor }: { anchor: GuestAnchor }) {
       {contact.length > 0 && <Text style={s.contact}>{contact.join(' · ')}</Text>}
       <View style={s.tiles}>
         {[
-          { label: 'Visits', value: String(sm.visits) },
           { label: 'Feedback forms', value: String(sm.forms) },
           { label: 'Average rating', value: sm.average != null ? `${sm.average.toFixed(1)} / 5` : '–' },
-          { label: 'Last seen', value: sm.lastDay ? formatAdDate(sm.lastDay, system) : '–', small: true },
+          { label: 'Last form', value: sm.lastDay ? formatAdDate(sm.lastDay, system) : '–', small: true },
         ].map(t => (
           <View key={t.label} style={s.tile}>
             <Text style={[s.tileValue, t.small && { fontSize: 16 }]}>{t.value}</Text>
@@ -87,33 +84,22 @@ export function GuestHistoryBody({ anchor }: { anchor: GuestAnchor }) {
         <View>
           <Text style={s.heading}>History</Text>
           {sm.entries.map(e => (
-            <View key={`${e.kind}-${e.id}`} style={s.entry}>
+            <View key={e.id} style={s.entry}>
               <View style={s.entryLine}>
                 <Text style={s.entryDay}>{day(e.day)}</Text>
-                {e.kind === 'visit' ? (
-                  <>
-                    <Text style={[s.pill, { backgroundColor: '#f0fdfa', color: '#115e59' }]}>Visit</Text>
-                    <Text style={s.entryStrong}>{e.service ?? 'Service not named'}</Text>
-                    {e.minutes != null && <Text style={s.entryMeta}>{plural(e.minutes, 'minute', 'minutes')}</Text>}
-                  </>
+                {e.rating != null ? (
+                  <Text accessibilityLabel={`Rating ${e.rating} of 5`} style={{ color: KPI_COLORS.warn, fontSize: 15, letterSpacing: 1 }}>
+                    {'★'.repeat(e.rating)}
+                    <Text style={{ color: '#cbd5e1' }}>{'★'.repeat(5 - e.rating)}</Text>
+                  </Text>
                 ) : (
-                  <>
-                    <Text style={[s.pill, { backgroundColor: '#fffbeb', color: '#92400e' }]}>Feedback form</Text>
-                    {e.rating != null ? (
-                      <Text accessibilityLabel={`Rating ${e.rating} of 5`} style={{ color: KPI_COLORS.warn, fontSize: 15, letterSpacing: 1 }}>
-                        {'★'.repeat(e.rating)}
-                        <Text style={{ color: '#cbd5e1' }}>{'★'.repeat(5 - e.rating)}</Text>
-                      </Text>
-                    ) : (
-                      <Text style={s.entryMeta}>No rating</Text>
-                    )}
-                    {e.recommend != null && <Text style={s.entryMeta}>Would recommend: {e.recommend} out of 10</Text>}
-                    {e.reference ? <Text style={s.entryMeta}>{e.reference}</Text> : null}
-                  </>
+                  <Text style={s.entryMeta}>No rating</Text>
                 )}
+                {e.recommend != null && <Text style={s.entryMeta}>Would recommend: {e.recommend} out of 10</Text>}
+                {e.reference ? <Text style={s.entryMeta}>{e.reference}</Text> : null}
                 {e.employee_name ? <Text style={s.entryMeta}>with {e.employee_name}</Text> : null}
               </View>
-              {e.kind === 'form' && e.comment ? <Text style={s.comment}>{e.comment}</Text> : null}
+              {e.comment ? <Text style={s.comment}>{e.comment}</Text> : null}
             </View>
           ))}
         </View>
@@ -138,8 +124,6 @@ const s = StyleSheet.create({
   entry: { borderBottomWidth: 1, borderBottomColor: colors.slate100, paddingVertical: 12 },
   entryLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 10, rowGap: 4 },
   entryDay: { fontSize: 12.5, fontWeight: '700', color: SLATE[700] },
-  entryStrong: { fontSize: 12.5, fontWeight: '600', color: colors.ink },
   entryMeta: { fontSize: 12.5, color: SLATE[600] },
-  pill: { fontSize: 12, fontWeight: '700', paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
   comment: { fontSize: 14, lineHeight: 20, color: colors.ink, marginTop: 5 },
 });

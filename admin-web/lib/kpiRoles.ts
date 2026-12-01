@@ -167,7 +167,7 @@ const SHAPE: Record<KpiId, { group: string; from: string; unit: string; kind: Kp
   attendance: { group: 'Attendance and work', from: 'Check-ins', unit: '% present and on time', kind: 'percent' },
   services: { group: 'Attendance and work', from: 'Tasks', unit: 'services', kind: 'count' },
   utilisation: { group: 'Attendance and work', from: 'Tasks', unit: '% of tasks done', kind: 'percent' },
-  rebooking: { group: 'Customers', from: 'Imported bookings', unit: '%', kind: 'percent' },
+  rebooking: { group: 'Customers', from: 'Service log', unit: '%', kind: 'percent' },
   feedback: { group: 'Customers', from: 'Feedback forms', unit: 'out of 5', kind: 'rating' },
   nps: { group: 'Customers', from: 'Feedback forms', unit: 'from −100 to +100', kind: 'nps' },
   peers: { group: 'Colleagues', from: 'Colleague feedback', unit: 'out of 5', kind: 'rating' },
@@ -184,7 +184,9 @@ export function catalogue(settings: KpiSettings, own: OwnKpi[], forms?: FormChoi
   const words = wordsFor(settings.word);
   const builtIn = (Object.keys(SHAPE) as KpiId[])
     .filter(id => isKpiOn(id, settings))
-    .map(id => ({ id, name: kpiLabel(id, settings), ...SHAPE[id], ...PERSON, group: words.t(SHAPE[id].group) }));
+    .map(id => ({ id, name: kpiLabel(id, settings), ...SHAPE[id], ...PERSON, group: words.t(SHAPE[id].group) }))
+    // The company's own name for the log ("Session log" in a spa).
+    .map(k => (k.id === 'rebooking' ? { ...k, from: forms?.setup?.forms.sessions.name ?? k.from } : k));
   const mine = onlyOn(own).map(k => ({ id: ownColumnId(k.id), name: k.name, group: 'Your own', from: 'Typed in each month', unit: '', kind: 'number' as const, ...PERSON }));
   return [...builtIn, ...(forms ? formCatalogue(settings, forms) : []), ...mine];
 }

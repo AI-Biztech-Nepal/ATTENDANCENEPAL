@@ -51,15 +51,15 @@ export const KPI_GROUPS: KpiGroup[] = [
   {
     id: 'services',
     title: 'Services',
-    source: 'From the Tasks page and the booking import',
+    source: 'From the Tasks page and KPI data',
     columns: [
       { id: 'services', label: 'Services performed', width: 100, connected: true },
       { id: 'rebooking', label: 'Rebooking rate', width: 100, connected: true },
       { id: 'utilisation', label: 'Hour utilisation per day', width: 110, connected: true },
     ],
     connected: false,
-    emptyNote: 'No import yet',
-    waiting: 'Services performed and hour utilisation fill in from the Tasks page; rebooking once your booking data is imported.',
+    emptyNote: 'Nothing logged yet',
+    waiting: 'Services performed and hour utilisation fill in from the Tasks page; rebooking once visits are in the Service log.',
   },
   {
     id: 'customers',
@@ -92,7 +92,7 @@ export const KPI_GROUPS: KpiGroup[] = [
 /** What fills a group in, for the "fill in once ..." line. */
 const WAITING_TAIL: Record<KpiGroupId, string> = {
   attendance: '',
-  services: 'your booking data is imported',
+  services: 'visits are in the Service log',
   customers: 'customer forms are typed in',
   colleagues: 'colleagues give each other feedback',
   own: '',

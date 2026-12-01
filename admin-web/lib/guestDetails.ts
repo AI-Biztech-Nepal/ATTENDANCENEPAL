@@ -20,10 +20,10 @@ export async function loadGuests(formIds: string[]): Promise<Map<string, GuestDe
 
 /**
  * Writes to the privacy log that guests' contacts were shown (log_contact_view(), 20261201220000_private_view_log.sql): the phone
- * and email of some customer forms, or the phone numbers of an imported bookings file. The database counts what is really there
- * and writes nothing for anyone but admin / HR. A failure (the log not set up yet) never stops the page.
+ * and email of some customer forms. The database counts what is really there and writes nothing for anyone but admin / HR. A
+ * failure (the log not set up yet) never stops the page.
  */
-export async function logContactView(source: 'feedback_forms' | 'bookings_import', ids: string[]): Promise<void> {
+export async function logContactView(source: 'feedback_forms', ids: string[]): Promise<void> {
   if (ids.length === 0) return;
   try {
     await supabase.rpc('log_contact_view', { p_source: source, p_ids: ids });

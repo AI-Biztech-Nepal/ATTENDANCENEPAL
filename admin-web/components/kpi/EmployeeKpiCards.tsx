@@ -24,13 +24,13 @@ import type { ReportKind } from '@/lib/reportKpi';
 
 const dayCount = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
-/** What a card says when its numbers could not be read, so it never claims "nothing imported" or "no forms" for data that
+/** What a card says when its numbers could not be read, so it never claims "nothing logged" or "no forms" for data that
  * is only out of reach. The note above the cards (LoadProblems) says why. */
 const UNREAD = { title: 'Could not be read', text: 'The note above says why.' };
 
 /**
- * How the cards speak. On an admin's page for one person (the default) they talk ABOUT someone and tell the admin what to do ("Import
- * your booking file", "Type in a form"). On the employee's own page (`mine`) they talk TO the person, say who fills things in, offer
+ * How the cards speak. On an admin's page for one person (the default) they talk ABOUT someone and tell the admin what to do ("Add
+ * visits in the Service log", "Type in a form"). On the employee's own page (`mine`) they talk TO the person, say who fills things in, offer
  * no way to change anything and link to the Feedback page.
  */
 export type CardMode = {
@@ -490,7 +490,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
 }
 
 /** Rebooking rate: a ring of the share of this person's customers who booked again, with the two numbers beside it.
- * Under it, last month's rate. The empty states say what is missing (nothing imported, no customer names, no customers). */
+ * Under it, last month's rate. The empty states say what is missing (nothing logged, no customers). */
 export function RebookingCard({ eyebrow, name, data, monthName, previousName, notStarted, className = '' }: {
   eyebrow: string;
   name: string;
@@ -508,10 +508,8 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
     mode.mine || notStarted
       ? undefined
       : data.reason === 'none'
-        ? 'No services imported for this month. Import your booking file in the Import section to fill this in.'
-        : data.reason === 'nocodes'
-          ? words.t('No customer names in the file. Choose the "Customer name" and "Customer phone" columns when you import, so we can tell who came back.')
-          : words.t(`No customers served in ${monthName}`);
+        ? 'Nothing logged for this month. Add visits in the Service log, under KPI data, to fill this in.'
+        : words.t(`No customers served in ${monthName}`);
   let body: React.ReactNode;
   if (!data.loading && !data.error && (notStarted || !cur)) {
     body = (
