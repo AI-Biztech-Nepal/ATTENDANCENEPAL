@@ -8,10 +8,12 @@ import DatePicker from '@/components/DatePicker';
 import HorizontalScrollButtons from '@/components/HorizontalScrollButtons';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
-import { nepalDateKey, nepalDateTimeToUtcMs, nepalTodayIso, punchMinuteOfDay, punchTypeLabel, selectDayPunches } from '@/lib/shift';
+import { addDays, nepalDateKey, nepalDateTimeToUtcMs, nepalTodayIso, punchMinuteOfDay, punchRange, punchTypeLabel } from '@/lib/shift';
 import { fetchAll } from '@/lib/leaveBalance';
-import { ATTENDANCE_LOG_COLUMNS } from '@/lib/types';
-import type { AttendanceLog, Employee, CorrectionRequest, AttendanceGpsRequest } from '@/lib/types';
+import { fetchMyCompanyWeekOffConfig } from '@/lib/weekOff';
+import { correctionDays, dayKey, type CorrectionDay, type CorrectionInput } from '@/lib/correctionDays';
+import { ATTENDANCE_LOG_COLUMNS, PAYROLL_SUMMARY_COLUMNS } from '@/lib/types';
+import type { AttendanceLog, CompanyHoliday, Employee, CorrectionRequest, AttendanceGpsRequest, PayrollSummary, Shift } from '@/lib/types';
 
 function formatTime(value: string | null) {
   if (!value) return '—';
@@ -42,14 +44,15 @@ export default function CorrectionsPage() {
   const [requests, setRequests] = useState<CorrectionRequest[]>([]);
   const [gpsRequests, setGpsRequests] = useState<AttendanceGpsRequest[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [logs, setLogs] = useState<AttendanceLog[]>([]);
+  // This month's punches and what is needed to sort them into duties; null until all of it has been read.
+  const [attendance, setAttendance] = useState<CorrectionInput | null>(null);
   const [filter, setFilter] = useState<'All' | 'pending' | 'approved' | 'rejected'>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // "Add correction" — admin/HR creating a request on an employee's behalf.
   const [showAdd, setShowAdd] = useState(false);
-  const [form, setForm] = useState({ employeeId: '', workDate: nepalTodayIso(), checkIn: '', checkOut: '', reason: '' });
+  const [form, setForm] = useState({ employeeId: '', workDate: nepalTodayIso(), checkIn: '', checkOut: '', nextDay: false, reason: '' });
   const [savingAdd, setSavingAdd] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -65,17 +68,7 @@ export default function CorrectionsPage() {
       .order('created_at', { ascending: false })
       .then(({ data }) => setGpsRequests(data ?? []));
     supabase.from('employees').select('*').then(({ data }) => setEmployees(data ?? []));
-    // Punches since the start of this month — feeds the "incomplete entries"
-    // list and pre-fills the form with a day's existing punches. Company-wide
-    // and with no upper bound, so a busy company can pass PostgREST's default
-    // 1000-row cap on a plain select() well before month-end, which silently
-    // truncates rather than erroring — some real incomplete entries would
-    // just never show up on this worklist. fetchAll pages through every row.
-    // From Nepal midnight on the 1st: by UTC date it began at 05:45.
-    const since = new Date(nepalDateTimeToUtcMs(startOfThisMonthIso(), '00:00')).toISOString();
-    fetchAll<AttendanceLog>((a, b) =>
-      supabase.from('attendance_logs').select(ATTENDANCE_LOG_COLUMNS).gte('punch_time', since).range(a, b)
-    ).then(logs => setLogs(logs));
+    readMonth().then(setAttendance);
   }
   useEffect(reload, []);
 
@@ -85,62 +78,48 @@ export default function CorrectionsPage() {
   );
   const employeeName = (id: string) => employees.find(e => e.id === id)?.name ?? 'Unknown';
 
-  // Punches grouped by employee + Nepal date, real check-in/out fields removed.
-  const punchesByEmpDay = useMemo(() => {
-    const map = new Map<string, AttendanceLog[]>();
-    for (const l of logs) {
-      const key = `${l.employee_id}|${nepalDateKey(l.punch_time)}`;
-      let arr = map.get(key);
-      if (!arr) {
-        arr = [];
-        map.set(key, arr);
-      }
-      arr.push(l);
-    }
-    return map;
-  }, [logs]);
+  // What each person's day holds this month, night shifts sorted as the Attendance report sorts them.
+  const days = useMemo(
+    () => (attendance ? correctionDays(attendance, employees, Date.now()) : new Map<string, CorrectionDay>()),
+    [attendance, employees]
+  );
 
-  // Days this month where someone has a check-in but no check-out (or the
-  // reverse) — the entries an admin most often needs to fix. Today is left
-  // out: the day isn't over, so a missing check-out isn't a real gap yet.
+  // Finished days with one time and not the other — the entries an admin most
+  // often needs to fix. A day still running (today, or last night's shift) is
+  // not a gap yet.
   const incompleteDays = useMemo<EmptyDay[]>(() => {
-    const today = nepalTodayIso();
     const out: EmptyDay[] = [];
-    for (const [key, dayLogs] of punchesByEmpDay) {
-      const [employeeId, date] = key.split('|');
-      if (date >= today) continue;
-      const { checkIn, checkOut } = selectDayPunches(dayLogs);
-      if (checkIn && !checkOut) {
-        out.push({
-          employeeId,
-          employeeName: employeeName(employeeId),
-          date,
-          existing: `In ${punchHhmm(checkIn.punch_time)}`,
-          missing: 'Check Out',
-        });
-      }
+    for (const d of days.values()) {
+      if (!d.missing) continue;
+      out.push({
+        employeeId: d.employeeId,
+        employeeName: employeeName(d.employeeId),
+        date: d.date,
+        existing: d.checkIn ? `In ${punchHhmm(d.checkIn)}` : `Out ${punchHhmm(d.checkOut!)}`,
+        missing: d.missing,
+      });
     }
     return out.sort((a, b) => b.date.localeCompare(a.date) || a.employeeName.localeCompare(b.employeeName));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [punchesByEmpDay, employees]);
+  }, [days]);
 
   // Pre-fill the in/out times from that employee-day's existing punches when
-  // both employee and date are chosen.
+  // both employee and date are chosen, and tick "Next day" for a night shift.
   useEffect(() => {
     if (!form.employeeId || !form.workDate) return;
-    const dayLogs = punchesByEmpDay.get(`${form.employeeId}|${form.workDate}`) ?? [];
-    const { checkIn, checkOut } = selectDayPunches(dayLogs);
+    const day = days.get(dayKey(form.employeeId, form.workDate));
     setForm(f => ({
       ...f,
-      checkIn: checkIn ? punchHhmm(checkIn.punch_time) : f.checkIn,
-      checkOut: checkOut ? punchHhmm(checkOut.punch_time) : f.checkOut,
+      checkIn: day?.checkIn ? punchHhmm(day.checkIn) : f.checkIn,
+      checkOut: day?.checkOut ? punchHhmm(day.checkOut) : f.checkOut,
+      nextDay: !!day?.night,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.employeeId, form.workDate, punchesByEmpDay]);
+  }, [form.employeeId, form.workDate, days]);
 
   function openAdd(prefill?: Partial<typeof form>) {
     setAddError(null);
-    setForm({ employeeId: '', workDate: nepalTodayIso(), checkIn: '', checkOut: '', reason: '', ...prefill });
+    setForm({ employeeId: '', workDate: nepalTodayIso(), checkIn: '', checkOut: '', nextDay: false, reason: '', ...prefill });
     setShowAdd(true);
   }
 
@@ -155,8 +134,15 @@ export default function CorrectionsPage() {
       return setAddError('Enter both a check-in and a check-out time.');
     }
     const inTs = new Date(nepalDateTimeToUtcMs(form.workDate, form.checkIn)).toISOString();
-    const outTs = new Date(nepalDateTimeToUtcMs(form.workDate, form.checkOut)).toISOString();
-    if (outTs <= inTs) return setAddError('Check-out must be after check-in.');
+    const outDate = form.nextDay ? addDays(form.workDate, 1) : form.workDate;
+    const outTs = new Date(nepalDateTimeToUtcMs(outDate, form.checkOut)).toISOString();
+    if (outTs <= inTs) {
+      return setAddError(form.nextDay ? 'Check-out must be after check-in.' : 'Check-out must be after check-in — tick "Next day" if they left the following morning.');
+    }
+    // The database refuses this too, but only when the request is approved.
+    if (Date.parse(outTs) - Date.parse(inTs) > 24 * 60 * 60 * 1000) {
+      return setAddError('Check-out is more than 24 hours after check-in. Check the date and the "Next day" box.');
+    }
     setSavingAdd(true);
     const { error: insertError } = await supabase.from('attendance_correction_requests').insert({
       employee_id: form.employeeId,
@@ -499,6 +485,15 @@ export default function CorrectionsPage() {
                     onChange={e => setForm(f => ({ ...f, checkOut: e.target.value }))}
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent/30"
                   />
+                  <label className="mt-1.5 flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={form.nextDay}
+                      onChange={e => setForm(f => ({ ...f, nextDay: e.target.checked }))}
+                      className="h-3.5 w-3.5 rounded border-slate-300"
+                    />
+                    Next day
+                  </label>
                 </div>
               </div>
               <p className="text-[11px] text-slate-400">
@@ -539,6 +534,37 @@ export default function CorrectionsPage() {
       )}
     </>
   );
+}
+
+/**
+ * This month's punches (from Nepal midnight, a day early for the night shift that began last month), with the shifts, roster,
+ * holidays and saved daily results that decide which day each punch belongs to. Paged: a busy company passes PostgREST's
+ * 1000-row cap well before month-end, and a cut-off read would silently drop entries from the list.
+ */
+async function readMonth(): Promise<CorrectionInput> {
+  const from = startOfThisMonthIso();
+  const today = nepalTodayIso();
+  const eve = addDays(from, -1);
+  const [logs, summaries, shifts, roster, pattern, holidays, weekOff] = await Promise.all([
+    fetchAll<AttendanceLog>((a, b) => supabase.from('attendance_logs').select(ATTENDANCE_LOG_COLUMNS).gte('punch_time', punchRange(from, today).since).range(a, b)),
+    fetchAll<PayrollSummary>((a, b) => supabase.from('payroll_summaries').select(PAYROLL_SUMMARY_COLUMNS).gte('work_date', eve).lte('work_date', today).range(a, b)),
+    supabase.from('shifts').select('*'),
+    fetchAll<CorrectionInput['roster'][number]>((a, b) => supabase.from('employee_daily_shifts').select('employee_id, work_date, shift_id').gte('work_date', eve).lte('work_date', addDays(today, 1)).range(a, b)),
+    fetchAll<CorrectionInput['pattern'][number]>((a, b) => supabase.from('employee_weekly_pattern').select('employee_id, weekday, shift_id').range(a, b)),
+    supabase.from('company_holidays').select('*').gte('holiday_date', from).lte('holiday_date', today),
+    fetchMyCompanyWeekOffConfig(),
+  ]);
+  return {
+    from,
+    today,
+    logs,
+    summaries,
+    shifts: (shifts.data ?? []) as Shift[],
+    roster,
+    pattern,
+    holidays: (holidays.data ?? []) as CompanyHoliday[],
+    weeklyOffDay: weekOff.weeklyOffDay,
+  };
 }
 
 function PlusIcon({ className }: { className?: string }) {
