@@ -14,8 +14,8 @@ export const STANDING: Record<NonNullable<Figure['standing']>, { text: string; b
 
 /** The employee's month as it was published: a card for each KPI with the figure, what it came from, its target and how
  * it stood. Same as admin-web/components/kpi/PublishedFigures.tsx. */
-export default function PublishedFigures({ figures }: { figures: Figure[] | null }) {
-  if (!figures?.length) return <Message title="You have no figures in this month." />;
+export default function PublishedFigures({ figures, mine = true }: { figures: Figure[] | null; mine?: boolean }) {
+  if (!figures?.length) return <Message title={mine ? 'You have no figures in this month.' : 'This person has no figures in this month.'} />;
   return (
     <View style={{ gap: 14 }}>
       {figures.map(f => (

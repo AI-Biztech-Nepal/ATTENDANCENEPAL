@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../../theme';
-import { buildMonth, formatAdDate, monthDateRange, stepAnchor, type CalendarAnchor } from '../../lib/calendar';
+import { buildMonth, formatAdDate, formatDateTime, monthDateRange, stepAnchor, type CalendarAnchor } from '../../lib/calendar';
 import { useMonthFor } from '../../lib/useMonthFor';
 import PublishedFigures from './PublishedFigures';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
@@ -31,7 +31,7 @@ import KpiReportDialog from './KpiReports';
  * rows that belong to other people: the cards talk TO the person on their own, ABOUT them for an admin. Nothing is added up, ranked or set
  * against anyone else. Same as admin-web/app/(employee)/my-kpis/page.tsx and app/(admin)/kpis/[employeeId]/page.tsx.
  */
-export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFeedback, typeInForm }: {
+export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFeedback, typeInForm, openReview }: {
   employeeId: string;
   mine: boolean;
   /** The month on screen; the screen that owns it can keep the other sections on the same month. */
@@ -41,6 +41,8 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
   openFeedback?: () => void;
   /** "Type in a form": goes to the person's Customer feedback section (admin only). */
   typeInForm?: (monthStart: string) => void;
+  /** "Review the month": opens Review and publish on this month (admin only). */
+  openReview?: (monthStart: string) => void;
 }) {
   const { system } = useCalendarSystem();
   const { start, end } = useMemo(() => monthDateRange(system, anchor), [system, anchor]);
@@ -82,8 +84,11 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
   const rebookingMine = useMyRebooking(employeeId, { start, end }, previous, on('rebooking') && begun && mine);
   const rebookingData = mine ? rebookingMine : rebookingAdmin;
   // Once the company publishes months, the employee sees a month only when published, and then exactly as published.
-  const month = useMonthFor(employeeId, start, end, mine);
-  const live = month.loaded && month.state === 'live' && !month.error;
+  // An admin sees a published month as published too (locked), with the current calculation a tap away.
+  const month = useMonthFor(employeeId, start, end);
+  const [currentFor, setCurrentFor] = useState('');
+  const frozen = month.loaded && month.state === 'published' && (mine || currentFor !== start);
+  const live = mine ? month.loaded && month.state === 'live' && !month.error : month.loaded && !frozen;
 
   // Tapping a graph card opens the report behind it in a pop-up (KpiReports.tsx): only this person's own rows on their own screen.
   const [report, setReport] = useState<ReportKind | null>(null);
@@ -110,11 +115,41 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
         <MonthStepper label={label} subtitle={subtitle} onPrevious={() => onAnchor(stepAnchor(system, anchor, -1))} onNext={() => onAnchor(stepAnchor(system, anchor, 1))} />
 
         {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-        <LoadProblems problems={live ? problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error) : problemsOf(month.error)} />
+        {!mine && month.loaded && month.state !== 'live' && (
+          <View accessibilityRole="summary" accessibilityLabel="Publishing" style={s.note}>
+            <Text style={s.noteText} accessibilityLiveRegion="polite">
+              {month.state === 'published'
+                ? `Published ${formatDateTime(month.publishedAt, system)}${month.publishedBy ? ` by ${month.publishedBy}` : ''}. ${frozen ? 'These figures are locked.' : 'Showing the current calculation.'}`
+                : month.state === 'reopened'
+                  ? 'Reopened for correction: not shown to the employee until it is published again.'
+                  : month.state === 'unpublished'
+                    ? 'Not published: not shown to the employee yet.'
+                    : `Published as ${formatAdDate(month.monthStart, system)} to ${formatAdDate(month.monthEnd, system)}. Switch the calendar to see it.`}
+            </Text>
+            <View style={s.noteLinks}>
+              {month.state === 'published' && (
+                <TouchableOpacity accessibilityRole="button" onPress={() => setCurrentFor(frozen ? start : '')} style={s.noteLink}>
+                  <Text style={s.noteLinkText}>{frozen ? 'Show the current calculation' : 'Show the published figures'}</Text>
+                </TouchableOpacity>
+              )}
+              {openReview && (
+                <TouchableOpacity accessibilityRole="link" onPress={() => openReview(start)} style={s.noteLink}>
+                  <Text style={s.noteLinkText}>Review the month</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        )}
+
+        <LoadProblems
+          problems={
+            live ? problemsOf(month.error, serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error) : problemsOf(month.error)
+          }
+        />
 
         {!month.loaded && <Message title="Loading…" />}
-        {month.loaded && month.state === 'published' && <PublishedFigures figures={month.figures} />}
-        {month.loaded && (month.state === 'unpublished' || month.state === 'reopened' || month.state === 'other') && (
+        {frozen && <PublishedFigures figures={month.figures} mine={mine} />}
+        {mine && month.loaded && (month.state === 'unpublished' || month.state === 'reopened' || month.state === 'other') && (
           <Message
             title={
               month.state === 'unpublished'
@@ -206,4 +241,9 @@ const s = StyleSheet.create({
   person: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.slate200, paddingHorizontal: 16, paddingVertical: 14 },
   personName: { fontSize: 20, fontWeight: '800', color: colors.ink },
   personRole: { fontSize: 13, color: SLATE[600], marginTop: 2 },
+  note: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.slate200, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
+  noteText: { fontSize: 13.5, fontWeight: '700', color: SLATE[700], lineHeight: 19 },
+  noteLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
+  noteLink: { minHeight: 44, justifyContent: 'center' },
+  noteLinkText: { fontSize: 13.5, fontWeight: '800', color: colors.accent, textDecorationLine: 'underline' },
 });

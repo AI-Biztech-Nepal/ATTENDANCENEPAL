@@ -26,7 +26,7 @@ const SECTIONS: { id: Section; label: string; uses?: KpiId[] }[] = [
  * behind each), Customer feedback (typing in the paper forms), Colleague reviews (what colleagues said, with who said it, and giving or
  * removing feedback) and Import (the booking file). Same as the pages under admin-web/app/(admin)/kpis/[employeeId].
  */
-export default function KpiPersonScreen({ route }: any) {
+export default function KpiPersonScreen({ route, navigation }: any) {
   const employeeId: string = route.params.employeeId;
   const { settings, words, loaded } = useKpiSettings();
   const [section, setSection] = useState<Section>('overview');
@@ -38,7 +38,14 @@ export default function KpiPersonScreen({ route }: any) {
     <Page>
       {loaded ? <Segmented label="KPI sections" value={section} options={shown.map(s => ({ id: s.id, label: words.t(s.label) }))} onChange={setSection} /> : null}
       {section === 'overview' ? (
-        <PersonKpis employeeId={employeeId} mine={false} anchor={anchor} onAnchor={setAnchor} typeInForm={() => setSection('feedback')} />
+        <PersonKpis
+          employeeId={employeeId}
+          mine={false}
+          anchor={anchor}
+          onAnchor={setAnchor}
+          typeInForm={() => setSection('feedback')}
+          openReview={start => navigation.navigate('KpiReview', { start })}
+        />
       ) : section === 'feedback' ? (
         <CustomerFeedbackSection employeeId={employeeId} anchor={anchor} onAnchor={setAnchor} />
       ) : section === 'reviews' ? (
