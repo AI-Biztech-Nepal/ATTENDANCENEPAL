@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin, listAllUsers, supabaseAdminConfigured } from '@/lib/supabase-admin';
+import { getSupabaseAdmin, listAllUsers, recordLoginChange, supabaseAdminConfigured } from '@/lib/supabase-admin';
 
 export const runtime = 'nodejs';
 
@@ -27,7 +27,7 @@ async function requireAdmin(req: NextRequest, admin: ReturnType<typeof getSupaba
   if (callerProfile?.role !== 'admin') {
     return { error: NextResponse.json({ error: 'Only admins can manage device bridge credentials.' }, { status: 403 }) } as const;
   }
-  return { companyId: callerProfile.company_id as string } as const;
+  return { companyId: callerProfile.company_id as string, userId: callerData.user.id } as const;
 }
 
 // Lists this company's bridge credentials (id/email/created_at) — the
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: createError?.message ?? 'Could not create the credential.' }, { status: 400 });
   }
 
-  const { error: linkError } = await admin
+  const { error: linkError } = await getSupabaseAdmin(auth.userId)
     .from('profiles')
     .upsert({ id: created.user.id, role: 'admin', company_id: auth.companyId, is_device_bridge: true }, { onConflict: 'id' });
   if (linkError) {
@@ -135,6 +135,7 @@ export async function DELETE(req: NextRequest) {
 
   const { error } = await admin.auth.admin.deleteUser(id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  await recordLoginChange(admin, auth.userId, id, 'delete', { device_sign_in: { from: '(removed)' } });
 
   return NextResponse.json({ ok: true });
 }

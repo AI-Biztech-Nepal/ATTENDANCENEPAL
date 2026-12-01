@@ -47,6 +47,7 @@ const NAV_ITEMS: NavItem[] = [
       { href: '/branches', label: 'Branch/Depart', icon: BranchIcon, adminOnly: true },
       { href: '/employees?filter=Resigned', label: 'Resigned', icon: ResignedIcon, adminOnly: true },
       { href: '/privacy-log', label: 'Privacy log', icon: ReportIcon, adminOnly: true },
+      { href: '/audit-log', label: 'Audit log', icon: ReportIcon, adminOnly: true },
     ],
   },
   {

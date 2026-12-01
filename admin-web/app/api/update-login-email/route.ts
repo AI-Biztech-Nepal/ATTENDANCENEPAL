@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin, supabaseAdminConfigured } from '@/lib/supabase-admin';
+import { getSupabaseAdmin, recordLoginChange, supabaseAdminConfigured } from '@/lib/supabase-admin';
 
 export const runtime = 'nodejs';
 
@@ -54,9 +54,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'This employee has no login to update.' }, { status: 404 });
   }
 
+  // The email it had, for the audit log.
+  const { data: before } = await admin.auth.admin.getUserById(link.id);
   const { error: updateError } = await admin.auth.admin.updateUserById(link.id, { email });
   if (updateError) {
     return NextResponse.json({ error: updateError.message }, { status: 400 });
+  }
+  const oldEmail = before?.user?.email;
+  if (oldEmail?.toLowerCase() !== email.toLowerCase()) {
+    await recordLoginChange(admin, callerData.user.id, link.id, 'update', { sign_in_email: { from: oldEmail, to: email } });
   }
 
   return NextResponse.json({ ok: true });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getSupabaseAdmin, supabaseAdminConfigured } from '@/lib/supabase-admin';
+import { getSupabaseAdmin, recordLoginChange, supabaseAdminConfigured } from '@/lib/supabase-admin';
 
 export const runtime = 'nodejs';
 
@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
   if (updateError) {
     return NextResponse.json({ error: updateError.message }, { status: 400 });
   }
+  await recordLoginChange(admin, callerData.user.id, link.id, 'update', { password: { to: '(changed)' } });
 
   return NextResponse.json({ ok: true });
 }

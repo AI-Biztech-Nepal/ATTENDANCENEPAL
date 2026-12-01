@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
   // speculative INSERT row for ON CONFLICT DO UPDATE before it ever gets to
   // resolve the conflict, so omitting a NOT NULL column here fails even
   // though the existing row already has a value for it.
-  const { error: linkError } = await admin
+  const { error: linkError } = await getSupabaseAdmin(callerData.user.id)
     .from('profiles')
     .upsert(
       { id: created.user.id, employee_id: employeeId, role: 'employee', company_id: callerProfile.company_id },

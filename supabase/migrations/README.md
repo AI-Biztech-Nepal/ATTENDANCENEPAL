@@ -16,3 +16,6 @@ e.g. `supabase/migrations/20260728120000_add_task_category.sql`. Once Supabase's
 integration is connected (Project Settings → Integrations → GitHub → connect this repo → branch
 `main`), pushing a new file here to `main` applies it to the live database automatically — no more
 copy-pasting into the SQL editor by hand.
+
+A new table must join the audit log: end its migration with `select audit_watch('table_name');`
+(see `20261201230000_audit_log.sql`).

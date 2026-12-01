@@ -10,13 +10,29 @@ const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
 export const supabaseAdminConfigured = Boolean(supabaseUrl && serviceRoleKey);
 
-export function getSupabaseAdmin() {
+/** `actorId`: the verified signed-in person a write is made for, so the audit log names them rather than "System". Only pass an
+ * id taken from a checked session token (20261201230000_audit_log.sql believes this header from the service role only). */
+export function getSupabaseAdmin(actorId?: string) {
   if (!supabaseUrl || !serviceRoleKey) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_URL) is not configured on the server.');
   }
   return createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    ...(actorId ? { global: { headers: { 'x-audit-actor': actorId } } } : {}),
   });
+}
+
+/** Writes an audit log line for a change to a sign-in itself (password, sign-in email, a device sign-in removed), which touches
+ * no table the database can watch. The change has already happened by now, so a failure here is reported, not thrown. */
+export async function recordLoginChange(
+  admin: ReturnType<typeof getSupabaseAdmin>,
+  actorId: string,
+  targetId: string,
+  action: 'update' | 'delete',
+  changes: Record<string, { from?: string; to?: string }>
+) {
+  const { error } = await admin.rpc('record_login_change', { p_actor: actorId, p_target: targetId, p_action: action, p_changes: changes });
+  if (error) console.error('[audit] a sign-in change was not logged:', error.message);
 }
 
 /** admin.auth.admin.listUsers() only returns one page (1000 users max) — this
