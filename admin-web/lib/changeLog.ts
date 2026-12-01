@@ -1,6 +1,7 @@
 // The audit log (20261201230000_audit_log.sql): every record added, changed or removed, with who did it and the old and new
-// values. Written by the database; read by the admin on the Audit log page. This file turns a line into words. Plain code with
-// no network, so it can be tested on its own. (lib/auditLog.ts is something else: the KPI audit checklists.)
+// values, and every sign-in (20261201240000_audit_sign_ins.sql). Written by the database; read by the admin on the Audit log
+// page. This file turns a line into words. Plain code with no network, so it can be tested on its own. (lib/auditLog.ts is
+// something else: the KPI audit checklists.)
 
 import { formatAdDate, formatDateTime, type CalendarSystem } from './calendar';
 import { namesText, roleLabel } from './privateViewLog';
@@ -8,7 +9,7 @@ import { namesText, roleLabel } from './privateViewLog';
 export const AUDIT_MIGRATION = '20261201230000_audit_log.sql';
 export const AUDIT_COLUMNS = 'id, at, actor_name, actor_role, actor_kind, action, table_name, record_id, employee_id, employee_name, label, record_date, changes';
 
-export type ChangeAction = 'insert' | 'update' | 'delete';
+export type ChangeAction = 'insert' | 'update' | 'delete' | 'sign_in';
 export type Change = { from?: unknown; to?: unknown };
 export type ChangeLine = {
   id: number;
@@ -26,7 +27,7 @@ export type ChangeLine = {
   changes: Record<string, Change>;
 };
 
-export const ACTION_LABEL: Record<ChangeAction, string> = { insert: 'Added', update: 'Changed', delete: 'Removed' };
+export const ACTION_LABEL: Record<ChangeAction, string> = { insert: 'Added', update: 'Changed', delete: 'Removed', sign_in: 'Signed in' };
 
 export const AREA_LABEL = {
   people: 'Employees',
@@ -54,6 +55,7 @@ export const TABLES: Record<string, [Area, string]> = {
   employee_separations: ['people', 'an exit record'],
   profiles: ['logins', 'a login'],
   logins: ['logins', 'a sign-in'],
+  sign_ins: ['logins', 'a sign-in'],
   attendance_logs: ['attendance', 'a punch'],
   attendance_correction_requests: ['attendance', 'a correction request'],
   attendance_gps_requests: ['attendance', 'an out-of-location request'],
@@ -113,6 +115,8 @@ const FIELD: Record<string, string> = {
   is_device_bridge: 'Device sign-in',
   sign_in_email: 'Sign-in email',
   device_sign_in: 'Device sign-in',
+  user_agent: 'Device',
+  ip_address: 'IP address',
   ssf_no: 'SSF number',
   pan_no: 'PAN number',
   ssf_rate: 'SSF rate',
@@ -130,6 +134,22 @@ export function fieldLabel(column: string): string {
 /** A field's name in the middle of a sentence: "salary", "SSF number". */
 const inLine = (column: string) => fieldLabel(column).replace(/^([A-Z])(?![A-Z])/, c => c.toLowerCase());
 
+/** A browser's or app's own description of itself ("user agent"), as a name: "Chrome on Windows", "the Android app". */
+export function deviceName(agent: string): string {
+  // React Native sends the phone's own network library, not a browser's name.
+  if (/okhttp/i.test(agent)) return 'the Android app';
+  if (/CFNetwork|Darwin/.test(agent)) return 'the iPhone app';
+  const system = /Windows/.test(agent) ? 'Windows' : /Android/.test(agent) ? 'Android' : /iPhone|iPad|iPod/.test(agent) ? 'iPhone or iPad'
+    : /Mac OS X|Macintosh/.test(agent) ? 'Mac' : /Linux/.test(agent) ? 'Linux' : '';
+  // Order matters: Edge, Opera and Samsung's browser all call themselves Chrome too, and Chrome calls itself Safari.
+  const browser = /Electron/.test(agent) ? 'the desktop app' : /Edg(A|iOS)?\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera'
+    : /SamsungBrowser/.test(agent) ? 'Samsung Internet' : /Firefox|FxiOS/.test(agent) ? 'Firefox' : /Chrome|CriOS/.test(agent) ? 'Chrome'
+    : /Safari/.test(agent) ? 'Safari' : '';
+  if (browser) return system ? `${browser} on ${system}` : browser;
+  if (/^(node|undici|deno)\b/i.test(agent)) return 'a server program';
+  return agent.slice(0, 60);
+}
+
 /** What the words need besides the line: names for the ids in it, and the calendar the app is showing. */
 export type Words = { names: Map<string, string>; system: CalendarSystem };
 
@@ -146,6 +166,8 @@ export function valueText(table: string, column: string, value: unknown, words: 
   }
   if (typeof value === 'object') return JSON.stringify(value);
   const text = String(value);
+  if (table === 'sign_ins' && column === 'method') return text === 'password' ? 'Password' : 'Emailed link or code';
+  if (column === 'user_agent') return deviceName(text);
   if (text === '(hidden)') return 'Hidden';
   if (text === '(changed)') return 'Changed';
   if (text === '(removed)') return 'Removed';
@@ -183,8 +205,15 @@ function whatChanged(line: ChangeLine, words: Words): string {
 }
 
 /** The line as a sentence: "Added employee Maya Rai", "Changed Maya Rai's details: salary from 20000 to 25000",
- * "Changed a leave request for Maya Rai (1 Dec 2026): status from Pending to Approved". */
+ * "Changed a leave request for Maya Rai (1 Dec 2026): status from Pending to Approved",
+ * "Signed in with a password using Chrome on Windows" (who it was is beside the sentence). */
 export function changeSentence(line: ChangeLine, words: Words): string {
+  if (line.action === 'sign_in') {
+    const how = line.changes.method?.to;
+    const agent = line.changes.user_agent?.to;
+    const by = how === 'password' ? ' with a password' : how ? ' with an emailed link or code' : '';
+    return `Signed in${by}${agent ? ` using ${deviceName(String(agent))}` : ''}`;
+  }
   const verb = ACTION_LABEL[line.action];
   const name = line.employee_name;
   const tail = line.action === 'update' ? `: ${whatChanged(line, words)}` : '';

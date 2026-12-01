@@ -28,8 +28,8 @@ type Who = '' | 'people' | 'system';
 type Filters = { area: Area | ''; action: ChangeAction | ''; who: Who; search: string };
 const NO_FILTERS: Filters = { area: '', action: '', who: '', search: '' };
 
-// Audit log: every record added, changed or removed, newest first, a month at a time. Written by the database
-// (20261201230000_audit_log.sql); only the admin reads it, and nobody can change it.
+// Audit log: every record added, changed or removed, and every sign-in, newest first, a month at a time. Written by the database
+// (20261201230000_audit_log.sql, 20261201240000_audit_sign_ins.sql); only the admin reads it, and nobody can change it.
 export default function AuditLogPage() {
   // useSearchParams needs a Suspense boundary, like the other pages that read the address.
   return (
@@ -100,15 +100,15 @@ function AuditLog() {
                 </option>
               ))}
             </select>
-            <select aria-label="Kind of change" value={filters.action} onChange={e => setFilters(f => ({ ...f, action: e.target.value as ChangeAction | '' }))} className={SELECT}>
-              <option value="">Any change</option>
+            <select aria-label="Kind" value={filters.action} onChange={e => setFilters(f => ({ ...f, action: e.target.value as ChangeAction | '' }))} className={SELECT}>
+              <option value="">Any kind</option>
               {(Object.keys(ACTION_LABEL) as ChangeAction[]).map(a => (
                 <option key={a} value={a}>
                   {ACTION_LABEL[a]}
                 </option>
               ))}
             </select>
-            <select aria-label="Who made it" value={filters.who} onChange={e => setFilters(f => ({ ...f, who: e.target.value as Who }))} className={SELECT}>
+            <select aria-label="Who" value={filters.who} onChange={e => setFilters(f => ({ ...f, who: e.target.value as Who }))} className={SELECT}>
               <option value="">Anyone</option>
               <option value="people">People</option>
               <option value="system">System and devices</option>
@@ -118,13 +118,13 @@ function AuditLog() {
 
           <section aria-labelledby="audit-log-list" className={`${CARD} overflow-hidden`}>
             <h2 id="audit-log-list" className="m-0 px-5 py-4 text-lg font-extrabold text-ink">
-              Changes{log.loading || log.total === null ? '' : ` (${log.total})`}
+              Entries{log.loading || log.total === null ? '' : ` (${log.total})`}
             </h2>
             {log.loading ? (
               <p className="m-0 px-5 pb-5 text-sm text-slate-600">Loading…</p>
             ) : log.lines.length === 0 ? (
               <div className="flex flex-wrap items-center gap-3 px-5 pb-5">
-                <p className="m-0 text-sm text-slate-600">{log.error ? 'The log could not be read.' : filtered ? 'No changes match.' : 'Nothing was changed in this month.'}</p>
+                <p className="m-0 text-sm text-slate-600">{log.error ? 'The log could not be read.' : filtered ? 'Nothing matches.' : 'Nothing in this month.'}</p>
                 {filtered && (
                   <button
                     type="button"
@@ -146,7 +146,7 @@ function AuditLog() {
                       <tr className="border-y border-slate-200 bg-slate-50">
                         <th scope="col" className={ENTRY_TH}>When</th>
                         <th scope="col" className={ENTRY_TH}>Who</th>
-                        <th scope="col" className={`${ENTRY_TH} pr-5`}>Change</th>
+                        <th scope="col" className={`${ENTRY_TH} pr-5`}>What happened</th>
                       </tr>
                     </thead>
                     <tbody>
