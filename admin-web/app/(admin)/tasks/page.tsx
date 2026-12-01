@@ -78,6 +78,15 @@ export default function TasksPage() {
   const [assign, setAssign] = useState<AssignInitial | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  // Opened from Task reports (an overdue task): that day, with the task's details open. Read after mount, so the server and the browser
+  // agree on the first paint.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const day = params.get('date');
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) setDate(day);
+    const task = params.get('task');
+    if (task) setSelectedId(task);
+  }, []);
 
 
   const reload = useCallback(() => {

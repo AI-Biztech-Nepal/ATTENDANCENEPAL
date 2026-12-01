@@ -58,7 +58,14 @@ const NAV_ITEMS: NavItem[] = [
       { href: '/salary-structure', label: 'Salary Structure', icon: StructureIcon, adminOnly: true },
     ],
   },
-  { href: '/tasks', label: 'Tasks', icon: TaskIcon, adminOnly: false },
+  {
+    href: '/tasks',
+    label: 'Tasks',
+    icon: TaskIcon,
+    adminOnly: false,
+    selfLabel: 'Timetable',
+    children: [{ href: '/tasks/reports', label: 'Task reports', icon: ReportIcon, adminOnly: false }],
+  },
   { href: '/devices', label: 'Devices', icon: DeviceIcon, adminOnly: true },
 ];
 
