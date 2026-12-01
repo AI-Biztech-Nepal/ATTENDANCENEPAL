@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import { STANDING_TEXT, kindOf, standing, targetText, type PlanItem, type Standing } from '@/lib/kpiRoles';
+import { FORM_KPIS, STANDING_TEXT, formDetail, formFigure, formKpiGroup, isAtMost, isRunning, kindOf, standing, targetText, type PlanItem, type Standing } from '@/lib/kpiRoles';
+import type { FormValues } from '@/lib/useKpiRoles';
 import { attendanceRates, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
 import { compare, compareServices, lowerFirst, type Change } from '@/lib/compareKpi';
 import { isKpiOn, type KpiId, type KpiSettings } from '@/lib/kpiSettings';
@@ -71,11 +72,11 @@ function TargetLine({ kpi, value, unknown = false, running = false, detail = '',
   if (!item) return null;
   const box = compact ? 'mt-1 gap-x-2 gap-y-1' : 'mt-3 justify-between gap-2 border-t border-slate-200 pt-3';
   if (item.target == null) return compact ? null : <div className={`flex ${box} text-[12.5px] text-slate-600`}>No target</div>;
-  const state = unknown ? null : standing(value, item.target, !!item.at_most, running);
+  const state = unknown ? null : standing(value, item.target, isAtMost(item), running);
   return (
     <div className={`flex flex-wrap items-center ${box}`}>
       <span className="text-[12.5px] font-bold text-ink">
-        {targetText(kindOf(kpi), item.target, !!item.at_most)}
+        {targetText(kindOf(kpi), item.target, isAtMost(item))}
         {detail && <span className="block font-normal text-slate-600">{detail}</span>}
       </span>
       {state && (
@@ -248,6 +249,68 @@ export function OwnKpiCard({ eyebrow, name, kpiId, data, monthName, previousName
           Type in the numbers
         </CardLink>
       )}
+    </Card>
+  );
+}
+
+/** A KPI worked out from a KPI data form (see kpi_form_values() in the database): the month's figure, what it was worked
+ * out from, and last month's. Only a role that has it shows it. With nothing typed in for the month it shows a dash. */
+export function FormKpiCard({ kpi, data, monthName, previousName, thisMonthSoFar, notStarted, className = '' }: {
+  kpi: string;
+  data: FormValues;
+  monthName: string;
+  previousName: string;
+  thisMonthSoFar: boolean;
+  notStarted: boolean;
+  className?: string;
+}) {
+  const mode = useCardMode();
+  const { words } = useKpiSettings();
+  const now = data.current.get(kpi);
+  const last = data.previous.get(kpi);
+  // A checklist's name comes with its numbers.
+  const name = FORM_KPIS[kpi]?.name ?? (now?.label || last?.label || 'Checklist');
+  const value = notStarted || data.loading || data.error ? null : (now?.value ?? null);
+  let body: React.ReactNode;
+  if (data.loading) body = <Message title="Loading…" />;
+  else if (data.error) body = <Message title={UNREAD.title} text={UNREAD.text} />;
+  else if (value == null || !now) {
+    body = (
+      <div title={mode.mine || notStarted ? undefined : `Nothing to work this out from in ${monthName}. Type it in under KPI data.`} className="flex items-baseline gap-3">
+        <div aria-label={notStarted ? 'This month has not started' : `No figure ${mode.mine ? 'for you ' : ''}in ${monthName}`} className="text-[34px] font-extrabold leading-[1.1] tabular-nums text-slate-300">
+          –
+        </div>
+        <div className="text-[12.5px] text-slate-600">for {monthName}</div>
+      </div>
+    );
+  } else {
+    const figure = formFigure(kpi, value);
+    const detail = formDetail(kpi, now);
+    body = (
+      <>
+        <div className="flex items-baseline gap-2">
+          <div className="text-[34px] font-extrabold leading-[1.1] tabular-nums text-ink">{figure.big}</div>
+          {figure.unit && <div className="text-[15px] font-semibold text-slate-600">{figure.unit}</div>}
+        </div>
+        {detail && <div className="mt-1 text-[12.5px] text-slate-600">{detail}</div>}
+      </>
+    );
+  }
+  let footer: React.ReactNode = null;
+  if (value != null && last?.value != null) {
+    const percent = kindOf(kpi) === 'percent' || kindOf(kpi) === 'ratio';
+    // A total still growing is not "down" for being short of a whole month.
+    footer =
+      thisMonthSoFar && isRunning(kpi) ? (
+        `${previousName} in all: ${formFigure(kpi, last.value).big}`
+      ) : (
+        <Compare change={compare(value, last.value, { name: previousName, unit: percent ? 'points' : 'number', shown: percent ? formFigure(kpi, last.value).big : undefined })} />
+      );
+  }
+  return (
+    <Card eyebrow={words.t(formKpiGroup(kpi))} name={name} className={className} footer={footer}>
+      {body}
+      <TargetLine kpi={kpi} value={value} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar && isRunning(kpi)} />
     </Card>
   );
 }

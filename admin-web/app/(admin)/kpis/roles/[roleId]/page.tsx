@@ -9,12 +9,14 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { parseMonthParam } from '@/lib/kpi';
 import {
-  EVERYONE, ROLE_NAME_MAX, catalogue, draftItems, jobTitles, kindOf, latestPlan, peopleWithTitles, peopleWithoutRole, planItems, roleNameProblem, roleWithTitle, sameItems, targetProblem,
+  EVERYONE, ROLE_NAME_MAX, catalogue, draftItems, jobTitles, kindOf, latestPlan, lowerIsBetter, peopleWithTitles, peopleWithoutRole, planItems, roleNameProblem, roleWithTitle, sameItems, targetProblem,
   type CatalogueKpi, type DraftItem, type KpiRole,
 } from '@/lib/kpiRoles';
 import { useKpiRoles, type RoleSetup } from '@/lib/useKpiRoles';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 import { useOwnKpis } from '@/lib/useOwnKpis';
+import { useFormSetup } from '@/lib/useFormSetup';
+import { isOwnColumn } from '@/lib/ownKpi';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { AddKpiDialog, JobTitleList } from '@/components/kpi/RoleDialogs';
 import { ENTRY_BOX, ENTRY_TH, Field, FormMessages } from '@/components/kpi/EntryParts';
@@ -38,12 +40,15 @@ function RoleRoute() {
   const { data, reload } = useKpiRoles();
   const { settings, loaded } = useKpiSettings();
   const own = useOwnKpis();
+  // Which data forms the company uses decides which of their KPIs can be added.
+  const forms = useFormSetup();
   const role = data?.roles.find(r => (roleId === 'everyone-else' ? r.is_default : r.id === roleId)) ?? null;
   const isDefault = roleId === 'everyone-else' || !!role?.is_default;
   usePageTitle(role?.name ?? (isDefault ? EVERYONE : 'Role'));
 
-  const problem = !data || !loaded || !own.loaded ? '' : data.error || (!data.isAdmin ? 'Only an admin can change roles and targets.' : !role && !isDefault ? 'That role was not found.' : '');
-  if (!data || !loaded || !own.loaded || problem) {
+  const waiting = !data || !loaded || !own.loaded || forms.loading;
+  const problem = waiting ? '' : data.error || (!data.isAdmin ? 'Only an admin can change roles and targets.' : !role && !isDefault ? 'That role was not found.' : '');
+  if (!data || waiting || problem) {
     return (
       <div className="flex flex-col items-start gap-3">
         <Link href="/kpis/roles" className={BACK}>
@@ -59,7 +64,7 @@ function RoleRoute() {
       </div>
     );
   }
-  return <RoleEditor key={roleId} role={role} isDefault={isDefault} data={data} reload={reload} kpis={catalogue(settings, own.kpis)} />;
+  return <RoleEditor key={roleId} role={role} isDefault={isDefault} data={data} reload={reload} kpis={catalogue(settings, own.kpis, { setup: forms.setup, checklists: data.checklists })} />;
 }
 
 function RoleEditor({ role, isDefault, data, reload, kpis }: {
@@ -172,10 +177,14 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
     reload();
   }
 
-  async function leave() {
+  async function leave(to = '/kpis/roles') {
     if (dirty && !(await confirm('What you changed has not been saved.', { title: 'Leave this role?', confirmLabel: 'Leave without saving', cancelLabel: 'Stay', tone: 'danger' }))) return;
-    router.push('/kpis/roles');
+    router.push(to);
   }
+  const toSetup = () => leave('/kpi-data/setup');
+
+  // Where there are no branches, "their branch" is the whole company.
+  const branchWord = data.hasBranches ? 'Their branch' : 'Whole company';
 
   async function remove() {
     if (!role) return;
@@ -283,10 +292,11 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
             </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] border-collapse text-left">
+            <table className="w-full min-w-[780px] border-collapse text-left">
               <thead>
                 <tr className="border-y border-slate-200 bg-slate-50">
                   <th scope="col" className={ENTRY_TH}>KPI</th>
+                  <th scope="col" className={ENTRY_TH}>Counted for</th>
                   <th scope="col" className={ENTRY_TH}>Target each month</th>
                   <th scope="col" aria-label="Remove" className="px-3 py-3" />
                 </tr>
@@ -294,7 +304,7 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
               <tbody>
                 {listed.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="px-5 py-10 text-center text-sm text-slate-600">
+                    <td colSpan={4} className="px-5 py-10 text-center text-sm text-slate-600">
                       No KPIs yet. These people see every KPI until you add one.
                     </td>
                   </tr>
@@ -307,10 +317,33 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
                       <th scope="row" className="py-3.5 pl-5 pr-3">
                         <span className="block text-sm font-extrabold text-ink">{kpi.name}</span>
                         <span className="block text-xs font-normal text-slate-600">From: {kpi.from}</span>
+                        {kpi.off && (
+                          <span className="mt-1 block text-xs font-bold text-warning-text">
+                            {kpi.off}.{' '}
+                            <button type="button" onClick={toSetup} className="min-h-[32px] font-bold underline">
+                              Change the setup
+                            </button>
+                          </span>
+                        )}
                       </th>
                       <td className="px-3 py-3.5">
+                        {kpi.scope === 'either' ? (
+                          <select
+                            value={i.branch ? 'branch' : 'person'}
+                            onChange={e => setItem(i.kpi, { branch: e.target.value === 'branch' })}
+                            aria-label={`${kpi.name} counted for`}
+                            className={`${ENTRY_BOX} !w-[140px] border-slate-300 pr-8`}
+                          >
+                            <option value="person">Each person</option>
+                            <option value="branch">{branchWord}</option>
+                          </select>
+                        ) : (
+                          <span className="leading-[44px]">{kpi.scope === 'branch' ? branchWord : 'Each person'}</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3.5">
                         <div className="flex flex-wrap items-center gap-2.5">
-                          {kpi.kind === 'number' ? (
+                          {isOwnColumn(kpi.id) ? (
                             <select
                               value={i.atMost ? 'most' : 'least'}
                               onChange={e => setItem(i.kpi, { atMost: e.target.value === 'most' })}
@@ -321,7 +354,7 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
                               <option value="most">At most</option>
                             </select>
                           ) : (
-                            <span className="w-[62px] font-extrabold text-ink">At least</span>
+                            <span className="w-[62px] font-extrabold text-ink">{lowerIsBetter(kpi.id) ? 'At most' : 'At least'}</span>
                           )}
                           <input
                             value={i.target}
@@ -379,7 +412,7 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
               </select>
             </label>
             <FormMessages error={error} notice={notice} />
-            <button type="button" onClick={leave} className="min-h-[44px] px-1 text-sm font-bold text-slate-600 hover:text-ink">
+            <button type="button" onClick={() => leave()} className="min-h-[44px] px-1 text-sm font-bold text-slate-600 hover:text-ink">
               Cancel
             </button>
             <button type="submit" disabled={saving} className="min-h-[44px] rounded-[10px] bg-teal-700 px-7 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-60">
@@ -395,10 +428,14 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
           kpis={kpis}
           added={new Set(items.map(i => i.kpi))}
           onAdd={id => {
-            setItems(list => [...list, { kpi: id, target: '', atMost: false }]);
+            setItems(list => [...list, { kpi: id, target: '', atMost: false, branch: byId.get(id)!.byBranch }]);
             touched();
           }}
           onClose={() => setAdding(false)}
+          onSetup={() => {
+            setAdding(false);
+            toSetup();
+          }}
         />
       )}
     </div>

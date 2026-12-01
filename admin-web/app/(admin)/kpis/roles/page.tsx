@@ -13,6 +13,7 @@ import { EVERYONE, catalogue, jobTitles, latestPlan, peopleWithTitles, peopleWit
 import { useKpiRoles, type RoleSetup } from '@/lib/useKpiRoles';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 import { useOwnKpis } from '@/lib/useOwnKpis';
+import { useFormSetup } from '@/lib/useFormSetup';
 import { AddRoleDialog } from '@/components/kpi/RoleDialogs';
 import { ENTRY_TH } from '@/components/kpi/EntryParts';
 
@@ -28,9 +29,10 @@ export default function KpiRolesPage() {
   const { data, reload } = useKpiRoles();
   const { settings, loaded } = useKpiSettings();
   const own = useOwnKpis();
+  const forms = useFormSetup();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
-  const ready = !!data && loaded && own.loaded;
+  const ready = !!data && loaded && own.loaded && !forms.loading;
 
   return (
     <div className="flex flex-col gap-4">
@@ -58,7 +60,7 @@ export default function KpiRolesPage() {
       ) : data.roles.length === 0 ? (
         <NoRoles data={data} onAddOne={() => setAdding(true)} onMade={reload} />
       ) : (
-        <RoleList data={data} kpiIds={new Set(catalogue(settings, own.kpis).map(k => k.id))} />
+        <RoleList data={data} kpiIds={new Set(catalogue(settings, own.kpis, { setup: forms.setup, checklists: data.checklists }).map(k => k.id))} />
       )}
 
       {adding && data && (

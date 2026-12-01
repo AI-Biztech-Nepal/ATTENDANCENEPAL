@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { isMissingTable, loadProblem } from './kpiLoad';
-import { PLAN_COLUMNS, ROLES_MIGRATION, ROLE_COLUMNS, type KpiPlan, type KpiRole, type Person, type PlanItem } from './kpiRoles';
+import { FORM_VALUES_MIGRATION, PLAN_COLUMNS, ROLES_MIGRATION, ROLE_COLUMNS, type FormChoices, type FormValue, type KpiPlan, type KpiRole, type Person, type PlanItem } from './kpiRoles';
+import type { MonthRange } from './useServiceKpi';
 
 async function readIsAdmin(): Promise<boolean> {
   const { data } = await supabase.auth.getUser();
@@ -25,7 +26,7 @@ export function useIsAdmin() {
   return admin;
 }
 
-export type RoleSetup = { isAdmin: boolean; roles: KpiRole[]; plans: KpiPlan[]; people: Person[]; error: string };
+export type RoleSetup = { isAdmin: boolean; roles: KpiRole[]; plans: KpiPlan[]; people: Person[]; checklists: FormChoices['checklists']; hasBranches: boolean; error: string };
 
 /** What the "Roles and targets" pages show: the roles, their plans, the staff with their job titles, and whether the
  * person signed in may change any of it. Null while first being read; `reload` keeps the old rows until the new ones come. */
@@ -36,10 +37,13 @@ export function useKpiRoles() {
   useEffect(() => {
     let live = true;
     (async () => {
-      const [roles, plans, staff, isAdmin] = await Promise.all([
+      const [roles, plans, staff, lists, branches, isAdmin] = await Promise.all([
         supabase.from('kpi_roles').select(ROLE_COLUMNS).order('name'),
         supabase.from('kpi_role_plans').select(PLAN_COLUMNS),
         supabase.from('employees').select('id, name, designation, status').order('name'),
+        // Without the checklists table there are simply no checklist KPIs to offer.
+        supabase.from('kpi_checklists').select('kind, name, once_per').order('name'),
+        supabase.from('branches').select('id').limit(1),
         readIsAdmin(),
       ]);
       const failed = roles.error ?? plans.error;
@@ -49,6 +53,8 @@ export function useKpiRoles() {
         roles: (roles.data as KpiRole[] | null) ?? [],
         plans: (plans.data as KpiPlan[] | null) ?? [],
         people: (staff.data as Person[] | null) ?? [],
+        checklists: (lists.data as FormChoices['checklists'] | null) ?? [],
+        hasBranches: !!branches.data?.length,
         error: failed ? loadProblem('the list of roles', failed, ROLES_MIGRATION) : staff.error ? loadProblem('the list of employees', staff.error) : '',
       });
     })();
@@ -91,4 +97,49 @@ export function useKpiTargets(employeeId: string, on: string): PersonTargets {
   }, [employeeId, on]);
 
   return done?.key === key ? { loaded: true, ...done.value } : { loaded: false, ...NONE };
+}
+
+export type FormValues = { loading: boolean; current: Map<string, FormValue>; previous: Map<string, FormValue>; error: string };
+
+type ValueRow = { kpi: string; label: string | null; value: number | string | null; num: number | string | null; den: number | string | null; counted: FormValue['counted'] };
+
+const byKpi = (rows: ValueRow[] | null) => {
+  const number = (v: number | string | null) => (v == null ? null : Number(v));
+  return new Map((rows ?? []).map(r => [r.kpi, { value: number(r.value), num: number(r.num), den: number(r.den), counted: r.counted, label: r.label ?? '' }]));
+};
+
+/**
+ * One person's form KPIs (those in their role) for the month `cur` and the month `prev` before it, worked out by the
+ * database. Both are read for the role as it stands at the end of `cur`.
+ */
+export function useFormValues(employeeId: string, cur: MonthRange, prev: MonthRange, enabled: boolean): FormValues {
+  const key = `${employeeId}|${cur.start}|${cur.end}|${prev.start}|${prev.end}`;
+  const [done, setDone] = useState<{ key: string; value: Omit<FormValues, 'loading'> } | null>(null);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    const read = (month: MonthRange) => supabase.rpc('kpi_form_values', { p_employee: employeeId, p_start: month.start, p_end: month.end, p_plan_on: cur.end });
+    Promise.all([read(cur), read(prev)]).then(([now, before]) => {
+      if (!live) return;
+      const failed = now.error ?? before.error;
+      setDone({
+        key,
+        value: {
+          current: byKpi(now.data as ValueRow[] | null),
+          previous: byKpi(before.data as ValueRow[] | null),
+          error: failed ? loadProblem('the numbers from the data forms', failed, FORM_VALUES_MIGRATION) : '',
+        },
+      });
+    });
+    return () => {
+      live = false;
+    };
+    // `key` carries every value used here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled]);
+
+  const empty = { current: new Map<string, FormValue>(), previous: new Map<string, FormValue>(), error: '' };
+  if (!enabled) return { loading: false, ...empty };
+  return done && done.key === key ? { loading: false, ...done.value } : { loading: true, ...empty };
 }

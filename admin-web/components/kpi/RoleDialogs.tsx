@@ -137,12 +137,14 @@ export function AddRoleDialog({ roles, plans, people, onClose, onAdded }: {
 }
 
 /** The KPIs a role can be given, by heading; the ones it has are marked. Adding changes the page, which then saves. */
-export function AddKpiDialog({ roleName, kpis, added, onAdd, onClose }: {
+export function AddKpiDialog({ roleName, kpis, added, onAdd, onClose, onSetup }: {
   roleName: string;
   kpis: CatalogueKpi[];
   added: Set<string>;
   onAdd: (id: string) => void;
   onClose: () => void;
+  /** To the KPI data setup, for a KPI whose form has to be switched on first. */
+  onSetup: () => void;
 }) {
   const [find, setFind] = useState('');
   const sought = find.trim().toLowerCase();
@@ -165,9 +167,14 @@ export function AddKpiDialog({ roleName, kpis, added, onAdd, onClose }: {
                       <span className="min-w-0">
                         <span className="block text-sm font-extrabold text-ink">{k.name}</span>
                         <span className="block text-xs text-slate-600">{[k.from, k.unit].filter(Boolean).join(' · ')}</span>
+                        {k.off && !added.has(k.id) && <span className="block text-xs font-bold text-warning-text">{k.off}</span>}
                       </span>
                       {added.has(k.id) ? (
                         <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-extrabold text-slate-700">Added</span>
+                      ) : k.off ? (
+                        <button type="button" onClick={onSetup} aria-label={`Switch on ${k.name} in the setup`} className="min-h-[44px] shrink-0 text-[13px] font-extrabold text-teal-700 underline">
+                          Switch on
+                        </button>
                       ) : (
                         <button type="button" onClick={() => onAdd(k.id)} aria-label={`Add ${k.name}`} className="min-h-[44px] min-w-[72px] shrink-0 rounded-[10px] border border-teal-700 text-[13px] font-extrabold text-teal-700 hover:bg-teal-50">
                           Add

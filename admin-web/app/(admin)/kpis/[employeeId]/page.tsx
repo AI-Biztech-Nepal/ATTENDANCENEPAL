@@ -6,7 +6,7 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan, parseMonthParam, visibleGroups, type KpiGroupId } from '@/lib/kpi';
 import { isKpiOn, kpiLabel, type KpiId } from '@/lib/kpiSettings';
-import { settingsForRole } from '@/lib/kpiRoles';
+import { isFormKpi, settingsForRole } from '@/lib/kpiRoles';
 import { onlyOn, ownColumnId } from '@/lib/ownKpi';
 import { useEmployeeKpi } from '@/lib/useEmployeeKpi';
 import { useKpiSettings } from '@/lib/useKpiSettings';
@@ -21,12 +21,12 @@ import { addDays } from '@/lib/taskSchedule';
 import { problemsOf } from '@/lib/kpiLoad';
 import { useOwnKpis } from '@/lib/useOwnKpis';
 import { usePersonOwn } from '@/lib/useOwnKpiValues';
-import { useIsAdmin, useKpiTargets } from '@/lib/useKpiRoles';
+import { useFormValues, useIsAdmin, useKpiTargets } from '@/lib/useKpiRoles';
 import Link from 'next/link';
 import Avatar from '@/components/Avatar';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
-import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
+import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, FormKpiCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
 import KpiReportDialog from '@/components/kpi/KpiReports';
 import type { ReportKind } from '@/lib/reportKpi';
 
@@ -88,6 +88,9 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
   const own = useMemo(() => onlyOn(ownKpis.kpis).filter(k => !plan || plan.has(ownColumnId(k.id))), [ownKpis.kpis, plan]);
   const groups = useMemo(() => visibleGroups(settings, own), [settings, own]);
   const ownIds = useMemo(() => own.map(k => k.id), [own]);
+  // The KPIs of the role that come from the KPI data forms.
+  const formKpis = useMemo(() => targets.items.map(i => i.kpi).filter(isFormKpi), [targets.items]);
+  const formData = useFormValues(employeeId, { start, end }, previous, formKpis.length > 0);
   const group = (id: KpiGroupId) => groups.find(g => g.id === id);
   const on = (id: KpiId) => isKpiOn(id, settings);
   const customers = group('customers');
@@ -142,11 +145,11 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
       </section>
 
       {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-      <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error)} />
+      <LoadProblems problems={problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error)} />
 
       {/* Waits for the role, so that cards it leaves out do not flash up first. */}
       {!targets.loaded && <p className="m-0 text-sm text-slate-600">Loading…</p>}
-      {targets.loaded && groups.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
+      {targets.loaded && groups.length === 0 && formKpis.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
       <TargetsProvider value={plan}>
       <div className={targets.loaded ? 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4' : 'hidden'}>
         {attendance && (
@@ -231,6 +234,9 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
               notStarted={start > today}
             />
           ))}
+        {formKpis.map(kpi => (
+          <FormKpiCard key={kpi} kpi={kpi} data={formData} monthName={monthName} previousName={previousName} thisMonthSoFar={start <= today && today <= end} notStarted={start > today} />
+        ))}
       </div>
       </TargetsProvider>
 
