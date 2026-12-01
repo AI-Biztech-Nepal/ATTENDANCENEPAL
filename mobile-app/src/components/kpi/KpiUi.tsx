@@ -43,39 +43,53 @@ export function CardLink({ onPress, children, plus = false }: { onPress: () => v
   );
 }
 
-/** One KPI's card. Tapping the card opens its report (once there is something to report); the corner button is the same thing with a name. */
-export function Card({ eyebrow, name, footer, children, report, reportable = true }: {
+/**
+ * One KPI's card. Tapping the card opens its report (once there is something to report); the corner button is the same thing with a name.
+ * `action` is a button of its own under the card's body ("Type in a form"): it sits outside the tappable card, so it is never a button inside
+ * a button, and tapping it does only what it says.
+ */
+export function Card({ eyebrow, name, footer, children, action, report, reportable = true }: {
   eyebrow: string;
   name: string;
   footer?: React.ReactNode;
   children: React.ReactNode;
+  action?: React.ReactNode;
   report?: ReportKind;
   reportable?: boolean;
 }) {
   const { openReport } = useCardMode();
   const open = openReport && report && reportable ? () => openReport(report) : null;
-  const body = (
+  const head = (
     <>
       <Text style={s.eyebrow}>{eyebrow}</Text>
       <Text style={s.cardName} accessibilityRole="header">
         {name}
       </Text>
       <View style={s.cardBody}>{children}</View>
-      {footer ? <View style={s.cardFooter}>{typeof footer === 'string' ? <Text style={s.footerText}>{footer}</Text> : footer}</View> : null}
     </>
   );
+  const foot = footer ? <View style={s.cardFooter}>{typeof footer === 'string' ? <Text style={s.footerText}>{footer}</Text> : footer}</View> : null;
   if (!open) {
     return (
       <View accessibilityLabel={name} style={s.card}>
-        {body}
+        {head}
+        {action}
+        {foot}
       </View>
     );
   }
   return (
     <View accessibilityLabel={name} style={s.card}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${name}. Tap for the report`} onPress={open} style={{ flexGrow: 1 }}>
-        {body}
+        {head}
       </Pressable>
+      {action}
+      {/* Under the action, still part of the card to tap; not a second button to a screen reader (the card and the corner button are). */}
+      {foot ? (
+        <Pressable accessible={false} focusable={false} onPress={open}>
+          {foot}
+        </Pressable>
+      ) : null}
       {/* In the corner by position, and last, so the card's chart stays the first graphic in it. */}
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open the report for ${name}`} onPress={open} style={s.reportBtn} hitSlop={4}>
         <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.slate500} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">

@@ -344,14 +344,23 @@ export function FeedbackCard({ eyebrow, name, data, monthName, previousName, not
   const previous = feedbackState(data.previous);
   const footer = !notStarted && !data.loading && state.kind === 'ok' && previous.kind === 'ok' ? <Compare change={compare(state.summary.average, previous.summary.average, { name: previousName, unit: 'rating' })} /> : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer} report="feedback" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
+    <Card
+      eyebrow={eyebrow}
+      name={name}
+      footer={footer}
+      report="feedback"
+      reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}
+      action={
+        !mode.mine && mode.typeInForm ? (
+          <CardLink plus onPress={mode.typeInForm}>
+            Type in a form
+          </CardLink>
+        ) : mode.mine && mode.openFeedback ? (
+          <CardLink onPress={mode.openFeedback}>See your forms</CardLink>
+        ) : null
+      }
+    >
       {body}
-      {!mode.mine && mode.typeInForm ? (
-        <CardLink plus onPress={mode.typeInForm}>
-          Type in a form
-        </CardLink>
-      ) : null}
-      {mode.mine && mode.openFeedback ? <CardLink onPress={mode.openFeedback}>See your forms</CardLink> : null}
     </Card>
   );
 }
@@ -459,7 +468,13 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted 
   }
   const anyFeedback = rows.some(r => roleState(data.current?.[r.relation]).kind === 'ok');
   return (
-    <Card eyebrow={group.title} name="Feedback from colleagues" report="colleagues" reportable={!data.error && !notStarted && anyFeedback}>
+    <Card
+      eyebrow={group.title}
+      name="Feedback from colleagues"
+      report="colleagues"
+      reportable={!data.error && !notStarted && anyFeedback}
+      action={mode.mine && mode.openFeedback ? <CardLink onPress={mode.openFeedback}>See what colleagues said, and give feedback</CardLink> : null}
+    >
       <View>
         {rows.map(({ id, label, relation }) => {
           const state = roleState(data.current?.[relation]);
@@ -497,7 +512,6 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted 
           );
         })}
       </View>
-      {mode.mine && mode.openFeedback ? <CardLink onPress={mode.openFeedback}>See what colleagues said, and give feedback</CardLink> : null}
     </Card>
   );
 }
