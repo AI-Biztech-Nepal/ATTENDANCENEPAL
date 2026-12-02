@@ -179,6 +179,22 @@ export default function MonthlyRosterGrid() {
     setPending(p => ({ ...p, [`${employeeId}|${date}`]: value }));
   }
 
+  // One pick -> every day of the month for this employee, staged like any
+  // other edit (Save / Cancel still apply). Days that currently read as Week
+  // Off or a company holiday are left alone so a month fill never turns a
+  // day off into a working day; UNSET clears every exact-date pick instead
+  // (back to the Weekly Pattern).
+  function fillMonth(employeeId: string, value: string) {
+    const next: Record<string, string> = {};
+    for (const date of dates) {
+      const key = `${employeeId}|${date}`;
+      if (value !== UNSET && currentValue(employeeId, date) === WEEK_OFF_VALUE) continue;
+      if (!(key in pending) && explicitValue(employeeId, date) === value) continue;
+      next[key] = value;
+    }
+    setPending(p => ({ ...p, ...next }));
+  }
+
   // The day columns run a whole month wide, so dragging the native
   // scrollbar while also trying to open a shift dropdown further along the
   // row is fiddly — these jump a week at a time instead.
@@ -419,7 +435,26 @@ export default function MonthlyRosterGrid() {
                       <td className={`sticky left-0 z-10 whitespace-nowrap px-3 py-2 ${rowBg}`}>
                         <div className="flex items-center gap-2">
                           <Avatar name={emp.name} photoUrl={emp.profile_photo_url} className="h-12 w-12 text-sm" />
-                          <span className="truncate font-medium text-ink">{emp.name}</span>
+                          <div className="min-w-0">
+                            <span className="block truncate font-medium text-ink">{emp.name}</span>
+                            <select
+                              value=""
+                              onChange={e => fillMonth(emp.id, e.target.value)}
+                              disabled={saving}
+                              title="Set one shift for every working day this month (days off stay days off)"
+                              className="mt-0.5 w-32 rounded-md border border-accent/30 bg-white px-1 py-0.5 text-[11px] font-medium text-accent shadow-sm focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-50"
+                            >
+                              <option value="" disabled>
+                                Fill month…
+                              </option>
+                              {templateShifts.map(s => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name} {s.start_time.slice(0, 2)}-{s.end_time.slice(0, 2)}
+                                </option>
+                              ))}
+                              <option value={UNSET}>Clear month</option>
+                            </select>
+                          </div>
                         </div>
                       </td>
                       {dates.map(date => {
