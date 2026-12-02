@@ -269,8 +269,11 @@ export default function CheckInScreen({ navigation }: any) {
     }
   }
 
-  /** Set only when the open punch is too far from the branch to be accepted. */
-  const outsideZone = modal?.status === 'ready' && modal.zone && !modal.zone.inside ? modal.zone : null;
+  /** Set when the open punch is outside the branch range. Where the company refuses it (outsideZone) it cannot be sent;
+   * otherwise (outsideReview) it is sent and waits for Admin/HR. */
+  const outsideAny = modal?.status === 'ready' && modal.zone && !modal.zone.inside ? modal.zone : null;
+  const outsideZone = outsideAny?.blocks_outside ? outsideAny : null;
+  const outsideReview = outsideAny && !outsideAny.blocks_outside ? outsideAny : null;
   const confirmDisabled = modal?.status !== 'ready' || !!outsideZone || busy;
 
   return (
@@ -325,7 +328,9 @@ export default function CheckInScreen({ navigation }: any) {
                 <View style={styles.gpsNote}>
                   <PinIcon size={14} color={colors.slate500} />
                   <Text style={styles.gpsNoteText}>
-                    {zone ? `Approved automatically within ${zone.radius_m} m of ${zone.branch_name}` : 'Uses your GPS location · approved by Admin/HR'}
+                    {zone
+                      ? `Approved automatically within ${zone.radius_m} m of ${zone.branch_name}${zone.blocks_outside ? '' : ' · otherwise approved by Admin/HR'}`
+                      : 'Uses your GPS location · approved by Admin/HR'}
                   </Text>
                 </View>
               </View>
@@ -437,8 +442,20 @@ export default function CheckInScreen({ navigation }: any) {
             <Text style={styles.modalTitle}>Confirm {modal ? punchTypeLabel(modal.punchType) : ''}</Text>
             <Text style={styles.modalSub}>{modal ? formatDateTime(modal.punchTime, system) : ''}</Text>
             {modal?.status === 'locating' && <Text style={styles.modalStatus}>📍 Getting your location…</Text>}
-            {modal?.status === 'ready' && !outsideZone && (
+            {modal?.status === 'ready' && !outsideAny && (
               <Text style={[styles.modalStatus, { color: colors.goodText }]}>📍 {modal.zone ? "You're inside the attendance zone" : 'Location confirmed'}</Text>
+            )}
+            {outsideReview && (
+              <View style={styles.zoneReview} accessibilityRole="alert">
+                <Text style={styles.zoneReviewTitle}>📍 You're outside the automatic approval range</Text>
+                <Text style={styles.zoneReviewText}>
+                  You're about {formatDistance(outsideReview.distance_m ?? 0)} from {outsideReview.branch_name}, and automatic approval is within {outsideReview.radius_m} m. You can still send
+                  this, but Admin/HR will have to approve it.
+                </Text>
+                <TouchableOpacity onPress={retryLocate}>
+                  <Text style={styles.zoneReviewRetry}>Try again</Text>
+                </TouchableOpacity>
+              </View>
             )}
             {outsideZone && (
               <View style={styles.zoneWarning} accessibilityRole="alert">
@@ -526,6 +543,10 @@ const styles = StyleSheet.create({
   zoneTitle: { fontSize: 13, fontWeight: '800', color: colors.criticalText },
   zoneText: { fontSize: 13, lineHeight: 19, color: colors.criticalText },
   zoneRetry: { fontSize: 12, fontWeight: '800', color: colors.criticalText, textDecorationLine: 'underline' },
+  zoneReview: { backgroundColor: colors.warningBg, borderRadius: 10, padding: 12, marginBottom: 12, gap: 6 },
+  zoneReviewTitle: { fontSize: 13, fontWeight: '800', color: colors.warningText },
+  zoneReviewText: { fontSize: 13, lineHeight: 19, color: colors.warningText },
+  zoneReviewRetry: { fontSize: 12, fontWeight: '800', color: colors.warningText, textDecorationLine: 'underline' },
   banner: { borderRadius: 12, padding: 12, marginTop: 12 },
   actionsCard: { marginTop: 14, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.slate200 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14 },

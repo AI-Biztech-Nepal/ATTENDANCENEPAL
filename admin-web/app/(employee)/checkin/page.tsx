@@ -382,8 +382,11 @@ export default function CheckInPage() {
 
   const firstName = myName?.trim().split(/\s+/)[0];
   const todayLine = formatTodayLine(today);
-  /** Set only when the open punch is too far from the branch to be accepted. */
-  const outsideZone = modal?.status === 'ready' && modal.zone && !modal.zone.inside ? modal.zone : null;
+  /** Set when the open punch is outside the branch range. Where the company refuses it (outsideZone) it cannot be sent;
+   * otherwise (outsideReview) it is sent and waits for Admin/HR. */
+  const outsideAny = modal?.status === 'ready' && modal.zone && !modal.zone.inside ? modal.zone : null;
+  const outsideZone = outsideAny?.blocks_outside ? outsideAny : null;
+  const outsideReview = outsideAny && !outsideAny.blocks_outside ? outsideAny : null;
 
   function reloadHistory(empId: string) {
     supabase
@@ -590,7 +593,9 @@ export default function CheckInPage() {
               <p className="mt-0.5 text-sm text-slate-500">{todayLine}</p>
               <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-400">
                 <PinIcon className="h-3.5 w-3.5 shrink-0" />
-                {zone ? `Approved automatically within ${zone.radius_m} m of ${zone.branch_name}` : 'Uses your GPS location · approved by Admin/HR'}
+                {zone
+                  ? `Approved automatically within ${zone.radius_m} m of ${zone.branch_name}${zone.blocks_outside ? '' : ' · otherwise approved by Admin/HR'}`
+                  : 'Uses your GPS location · approved by Admin/HR'}
               </p>
             </div>
             <PunchButtons disabled={!employeeId} onIn={() => openPunchModal('0')} onOut={() => openPunchModal('1')} />
@@ -997,10 +1002,25 @@ export default function CheckInPage() {
                 Getting your location…
               </div>
             )}
-            {modal.status === 'ready' && !outsideZone && (
+            {modal.status === 'ready' && !outsideAny && (
               <div className="mb-5 flex items-center gap-2 rounded-lg bg-good-bg px-3 py-2.5 text-sm font-medium text-good-text">
                 <PinIcon className="h-4 w-4 shrink-0" />
                 {modal.zone ? "You're inside the attendance zone" : 'Location confirmed'}
+              </div>
+            )}
+            {outsideReview && (
+              <div role="status" className="mb-5 rounded-lg bg-warning-bg px-3 py-2.5 text-sm text-warning-text">
+                <div className="flex items-center gap-2 font-semibold">
+                  <PinIcon className="h-4 w-4 shrink-0" />
+                  You&apos;re outside the automatic approval range
+                </div>
+                <p className="mt-1.5">
+                  You&apos;re about {formatDistance(outsideReview.distance_m ?? 0)} from {outsideReview.branch_name}, and automatic approval is within {outsideReview.radius_m} m. You can still
+                  send this, but Admin/HR will have to approve it.
+                </p>
+                <button type="button" onClick={retryLocate} className="mt-1.5 text-xs font-semibold underline">
+                  Try again
+                </button>
               </div>
             )}
             {outsideZone && (
