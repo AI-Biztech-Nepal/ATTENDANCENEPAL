@@ -485,8 +485,8 @@ export default function MonthlyRosterGrid() {
       </div>
 
       {copyModalOpen && copyTargetAnchor && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/30 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-lg">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4">
+          <div className="max-h-full w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-lg">
             <h3 className="mb-2 text-lg font-semibold text-ink">Copy {month.label} to…</h3>
             <div className="mb-4 flex items-center justify-center gap-3 rounded-lg border border-slate-200 bg-slate-50 py-2.5">
               <button
