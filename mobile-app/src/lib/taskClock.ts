@@ -40,6 +40,10 @@ export function slotEndMs(task: Pick<Task, 'due_date' | 'start_time' | 'end_time
   return taskSlot(task) ? nepalMs(task.due_date, task.end_time) : null;
 }
 
+/** A finished task a manager marked "Not done". It is stored as rejected with nothing ever sent in, so the clock leaves it unfinished and the
+ * KPIs count it as due and not done. It is overdue until it is given a new time, marked done after all, or cancelled. */
+export const isMissed = (task: Pick<Task, 'status' | 'submitted_at'>) => task.status === 'rejected' && !task.submitted_at;
+
 /** A task still to be done (pending or in progress) with a time slot is pending until its slot begins, in progress while it is running and
  * completed ('approved') once its end has passed. Anything else (no slot, sent in, completed, rejected) comes back as it is. */
 export function withTimeStatus<T extends Task>(task: T, nowMs: number): T {
@@ -52,10 +56,10 @@ export function withTimeStatus<T extends Task>(task: T, nowMs: number): T {
   return task;
 }
 
-/** Still open after its day (only a task with no time can be: a timed one is done by the clock, so pass it through withTimeStatus first).
- * The same rule as 'overdue' in admin-web/lib/taskReport.ts. */
-export function isOverdue(task: Pick<Task, 'status' | 'due_date'>, today: string): boolean {
-  return (task.status === 'pending' || task.status === 'in_progress') && !!task.due_date && task.due_date < today;
+/** Marked "Not done", or still open after its day (a timed one is done by the clock, so pass it through withTimeStatus first). The same
+ * rule as 'overdue' in admin-web/lib/taskReport.ts. */
+export function isOverdue(task: Pick<Task, 'status' | 'due_date' | 'submitted_at'>, today: string): boolean {
+  return isMissed(task) || ((task.status === 'pending' || task.status === 'in_progress') && !!task.due_date && task.due_date < today);
 }
 
 function clock(hour: number): string {

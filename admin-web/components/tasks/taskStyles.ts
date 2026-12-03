@@ -1,7 +1,8 @@
+import { isMissed } from '@/lib/taskSchedule';
 import type { Task, TaskStatus } from '@/lib/types';
 
 /** Status badge tones: grey = not started, blue = in progress, amber = sent in and waiting for review, green = completed,
- * red = sent back. Green means done and nothing else. */
+ * red = not done. Green means done and nothing else. */
 export const STATUS_TONE: Record<TaskStatus, 'good' | 'warning' | 'critical' | 'progress' | 'neutral'> = {
   pending: 'neutral',
   in_progress: 'progress',
@@ -10,13 +11,14 @@ export const STATUS_TONE: Record<TaskStatus, 'good' | 'warning' | 'critical' | '
   rejected: 'critical',
 };
 
-/** What each status is called. The stored value of a finished task is still 'approved'; people see "Completed". */
+/** What each status is called. The stored value of a finished task is still 'approved'; people see "Completed". 'rejected' is a task marked
+ * not done (or, from before, one sent in and turned down). */
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   pending: 'Pending',
   in_progress: 'In progress',
   submitted: 'Submitted',
   approved: 'Completed',
-  rejected: 'Rejected',
+  rejected: 'Not done',
 };
 
 /** The colours of a task's block on the timetable, per status: the box (fill, border, text), the status line,
@@ -40,9 +42,9 @@ export function showsElapsed(status: TaskStatus): boolean {
   return isOpen(status);
 }
 
-/** Still open after its day has gone by. */
-export function isOverdue(task: Pick<Task, 'status' | 'due_date'>, today: string): boolean {
-  return isOpen(task.status) && !!task.due_date && task.due_date < today;
+/** Marked not done, or still open after its day has gone by. */
+export function isOverdue(task: Pick<Task, 'status' | 'due_date' | 'submitted_at'>, today: string): boolean {
+  return isMissed(task) || (isOpen(task.status) && !!task.due_date && task.due_date < today);
 }
 
 /** The status line inside a timetable block. It has to fit, so a narrow block gets the short form. `span` is the block's width in hours. */

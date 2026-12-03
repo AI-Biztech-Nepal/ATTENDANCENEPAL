@@ -2,8 +2,9 @@
 // overdue. A team is a department. Nothing here rates a person: the figures are a team's, and the overdue list is a list of work still
 // to do. Plain code with no network, so it can be tested on its own.
 //
-// It counts the way the Tasks page shows tasks: a task with a time slot is completed once its slot is over (withTimeStatus), so only a
-// task with no slot can be overdue (still open after its day). A task belongs to the month its day (due_date) is in.
+// It counts the way the Tasks page shows tasks: a task with a time slot is completed once its slot is over (withTimeStatus), so it is
+// overdue only when a manager marked it not done; a task with no slot also when still open after its day. A task belongs to the month
+// its day (due_date) is in.
 //
 // - DUE: the same rule as the utilisation KPI (taskDue): its day has gone by, or it is today and its slot is over. A completed task counts
 //   as due too, so a task finished early is not left out.
@@ -12,7 +13,7 @@
 // - On-time completion = tasks completed on time ÷ tasks due.
 
 import type { Employee, Task } from './types';
-import { addDays, daysBetween, slotEndMs, withTimeStatus } from './taskSchedule';
+import { addDays, daysBetween, isMissed, slotEndMs, withTimeStatus } from './taskSchedule';
 import { taskDue } from './taskKpi';
 
 export const NO_TEAM = 'No department';
@@ -29,7 +30,8 @@ export function bucketOf(t: ReportTask, nowMs: number, today: string): Bucket {
   const status = withTimeStatus(t as Task, nowMs).status;
   if (status === 'approved') return 'completed';
   if (status === 'submitted') return 'submitted';
-  if (status === 'rejected') return 'rejected';
+  // Marked not done by a manager is overdue; one sent in and turned down (from before) keeps its own column.
+  if (status === 'rejected') return isMissed(t as Task) ? 'overdue' : 'rejected';
   // Still open (pending or in progress) after its day.
   if (t.due_date && t.due_date < today) return 'overdue';
   return status === 'in_progress' ? 'running' : 'pending';
@@ -122,7 +124,7 @@ export function teamReport(tasks: ReportTask[], employees: Person[], start: stri
 
 export type OverdueLine = { task: ReportTask; person: string; team: string; days: number };
 
-/** The month's tasks that are still open after their day, the longest overdue first. */
+/** The month's overdue tasks, the longest overdue first. */
 export function overdueTasks(tasks: ReportTask[], employees: Person[], start: string, end: string, nowMs: number, today: string): OverdueLine[] {
   const people = new Map(employees.map(e => [e.id, e]));
   return tasks

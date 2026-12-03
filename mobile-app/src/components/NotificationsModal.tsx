@@ -109,7 +109,7 @@ export default function NotificationsModal({
       {overdue.length > 0 && (
         <Section title="Overdue tasks" count={overdue.length}>
           {overdue.slice(0, OVERDUE_SHOWN).map(t => {
-            const late = t.days === 1 ? '1 day overdue' : `${t.days} days overdue`;
+            const late = t.days === 0 ? 'Not done' : t.days === 1 ? '1 day overdue' : `${t.days} days overdue`;
             return (
               <Row key={t.id} label={`${t.title}, ${t.person}, ${late}`} onPress={onOpenTasks}>
                 <View style={styles.initial}>

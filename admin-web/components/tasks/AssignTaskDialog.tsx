@@ -13,6 +13,7 @@ import {
   formatHourFull,
   formatSlot,
   hourToTime,
+  isMissed,
   isOnLeave,
   placementsFor,
   rangeWithTasks,
@@ -89,6 +90,8 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
   const { system } = useCalendarSystem();
   const scheduleTask = initial.scheduleTask;
   const rework = !!initial.rework && !!scheduleTask;
+  // One marked not done is open again once it has a new time.
+  const missed = !!scheduleTask && isMissed(scheduleTask);
   const [reason, setReason] = useState('');
   const [employeeId, setEmployeeId] = useState(initial.employeeId);
   const [title, setTitle] = useState(scheduleTask?.title ?? '');
@@ -127,8 +130,8 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
   const onLeave = !!employeeId && !!date && isOnLeave(leaves, employeeId, date);
   const clash = employeeId && date ? findClash(tasks, employeeId, date, slot, scheduleTask?.id) : null;
   const clashSlot = clash ? taskSlot(clash) : null;
-  // Work sent back for a time already over would count as done again at once.
-  const passed = rework && (slotEndMs({ due_date: date, start_time: hourToTime(start), end_time: hourToTime(end) }) ?? 0) <= Date.now();
+  // Work to be done again at a time already over would count as done at once.
+  const passed = (rework || missed) && (slotEndMs({ due_date: date, start_time: hourToTime(start), end_time: hourToTime(end) }) ?? 0) <= Date.now();
   const problem = onLeave
     ? `${employee?.name ?? 'This employee'} is on leave that day.`
     : clash && clashSlot
@@ -172,7 +175,8 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
     let failure: string | undefined;
     if (scheduleTask) {
       // Sent back: to be done again, so whatever said it was finished or checked goes.
-      const again = rework ? { status: 'pending', rework_note: reason.trim(), rework_at: new Date().toISOString(), reviewed_by: null, reviewed_at: null, submitted_at: null } : {};
+      const reopened = { status: 'pending', reviewed_by: null, reviewed_at: null, submitted_at: null };
+      const again = rework ? { ...reopened, rework_note: reason.trim(), rework_at: new Date().toISOString() } : missed ? reopened : {};
       const { error: updateError } = await supabase.from('tasks').update({ ...when, ...again }).eq('id', scheduleTask.id);
       failure = rework && isMissingTable(updateError) ? 'Sending back for rework is not set up in the database yet (run 20261203160000_task_reminders.sql).' : updateError?.message;
     } else {
@@ -208,7 +212,7 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
         className="my-auto w-full max-w-[560px] rounded-xl bg-white p-6 shadow-xl sm:p-7"
       >
         <h2 id="assign-task-title" className="text-xl font-extrabold tracking-tight text-ink">
-          {rework ? 'Send back for rework' : scheduleTask ? 'Pick a time' : 'Assign task'}
+          {rework ? 'Send back for rework' : missed ? 'Give a new time' : scheduleTask ? 'Pick a time' : 'Assign task'}
         </h2>
         <p className="mb-5 mt-1 text-[13px] leading-relaxed text-slate-600">
           {rework ? 'Say why, and pick when it is to be done again.' : scheduleTask ? 'Choose the day and time for this task.' : `Pick who, what, and when in the working day (${formatHourFull(range.start)} – ${formatHourFull(range.end)}).`}

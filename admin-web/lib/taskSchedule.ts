@@ -108,6 +108,10 @@ export function slotEndMs(task: Pick<Task, 'due_date' | 'start_time' | 'end_time
   return taskSlot(task) ? nepalMs(task.due_date, task.end_time) : null;
 }
 
+/** A finished task a manager marked "Not done". It is stored as rejected with nothing ever sent in, so the clock leaves it unfinished and the
+ * KPIs count it as due and not done. It is overdue until it is given a new time, marked done after all, or cancelled. */
+export const isMissed = (task: Pick<Task, 'status' | 'submitted_at'>) => task.status === 'rejected' && !task.submitted_at;
+
 /** Tasks run on the clock: nobody accepts or starts one. A task that is still to be done (pending or in progress) and has a time slot is
  * pending until its slot begins, in progress while the slot is running and completed once the slot's end has passed. This is the task as it
  * is to be shown at `nowMs`. Anything else (no slot, sent in, completed, rejected) comes back as it is. */

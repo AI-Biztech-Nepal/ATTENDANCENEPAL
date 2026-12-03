@@ -154,7 +154,7 @@ export default function NotificationBell() {
                     <span className="block truncate text-xs text-slate-500">{t.person}</span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="inline-block rounded-full bg-critical-bg px-2 py-0.5 text-[11px] font-extrabold text-critical-text">{t.days === 1 ? '1 day overdue' : `${t.days} days overdue`}</span>
+                    <span className="inline-block rounded-full bg-critical-bg px-2 py-0.5 text-[11px] font-extrabold text-critical-text">{t.days === 0 ? 'Not done' : t.days === 1 ? '1 day overdue' : `${t.days} days overdue`}</span>
                     <span className="mt-0.5 block text-[11px] text-slate-500">Due {formatAdDate(t.day, system)}</span>
                   </span>
                 </Row>

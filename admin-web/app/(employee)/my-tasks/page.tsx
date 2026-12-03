@@ -9,7 +9,7 @@ import UpdateList, { UPDATE_MAX } from '@/components/tasks/UpdateList';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { nepalDateKey } from '@/lib/shift';
-import { daysBetween, formatDuration, formatSlot, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
+import { daysBetween, formatDuration, formatSlot, isMissed, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
 import { bucketOf } from '@/lib/taskReport';
 import { isMissingTable } from '@/lib/kpiLoad';
 import type { Task, TaskUpdate } from '@/lib/types';
@@ -105,11 +105,11 @@ export default function MyTasksPage() {
 
   const today = nepalDateKey(new Date(clock).toISOString());
   const tasks = useMemo(() => rawTasks.map(t => withTimeStatus(t, clock)), [rawTasks, clock]);
-  // Still open after its day (only a task with no time can be: a timed one is done by the clock). The same rule as Task reports.
+  // Marked not done, or a task with no time still open after its day (a timed one is done by the clock). The same rule as Task reports.
   const overdue = useMemo(() => tasks.filter(t => bucketOf(t, clock, today) === 'overdue').sort((a, b) => when(a).localeCompare(when(b))), [tasks, clock, today]);
   const working = useMemo(() => tasks.filter(t => t.status === 'in_progress' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
   const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
-  const done = useMemo(() => tasks.filter(t => t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected').sort((a, b) => when(b).localeCompare(when(a))), [tasks]);
+  const done = useMemo(() => tasks.filter(t => (t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected') && !overdue.includes(t)).sort((a, b) => when(b).localeCompare(when(a))), [tasks, overdue]);
   const doneShown = showAllDone ? done : done.slice(0, DONE_SHOWN);
 
   /** "Today", "Tomorrow" or "Fri 27 Nov 2026", then "· 2:00–3:00 PM · 1 h" when it has a time. */
@@ -156,7 +156,7 @@ export default function MyTasksPage() {
       <li key={t.id} className={`rounded-xl border bg-white p-4 shadow-sm ${kind === 'overdue' ? 'border-rose-300' : kind === 'working' ? 'border-accent' : 'border-slate-200'}`}>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <h3 className="min-w-0 text-[15px] font-semibold text-ink">{t.title}</h3>
-          {daysLate !== null && <span className="text-xs font-bold text-rose-700">{daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</span>}
+          {daysLate !== null && <span className="text-xs font-bold text-rose-700">{isMissed(t) ? 'Marked not done' : daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</span>}
           {kind === 'done' && t.status === 'approved' && (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">

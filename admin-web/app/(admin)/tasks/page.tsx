@@ -344,6 +344,24 @@ export default function TasksPage() {
     setAssign({ employeeId: task.assigned_to, date: addDays(todayIso, 1), startHour: null, scheduleTask: task, rework: true });
   }
 
+  // "Give a new time" to a task marked not done: tomorrow to begin with, a time still to come.
+  function newTime(task: Task) {
+    setSelectedId(null);
+    setAssign({ employeeId: task.assigned_to, date: addDays(todayIso, 1), startHour: null, scheduleTask: task });
+  }
+
+  // "Mark as not done" on a finished task (it is then overdue, and the employee is told), or "Mark as done after all". Resolves to an
+  // error message, or null when it worked.
+  async function mark(task: Task, done: boolean): Promise<string | null> {
+    const { data: auth } = await supabase.auth.getUser();
+    const change = done ? { status: 'approved', reviewed_by: null, reviewed_at: null } : { status: 'rejected', submitted_at: null, reviewed_by: auth.user?.id, reviewed_at: new Date().toISOString() };
+    const { data, error } = await supabase.from('tasks').update(change).eq('id', task.id).select('id');
+    if (error) return `Could not save: ${error.message}`;
+    if (!((data as unknown[] | null) ?? []).length) return 'Nothing was saved: the task may be gone, or you may not be allowed to change it.';
+    reload();
+    return null;
+  }
+
   // Approve or reject a submitted task. Resolves to an error message, or null when it worked.
   async function review(task: Task, status: 'approved' | 'rejected', note: string): Promise<string | null> {
     const { data } = await supabase.auth.getUser();
@@ -633,6 +651,8 @@ export default function TasksPage() {
           onPickTime={pickTime}
           onCancel={cancelTask}
           onRework={openRework}
+          onMark={mark}
+          onNewTime={newTime}
         />
       )}
 

@@ -133,7 +133,6 @@ function TaskReports() {
                 </tr>
               </thead>
               <tbody>
-                {/* Only a task with no time slot can be overdue (one with a slot is completed when it ends), so there is no time to show. */}
                 {overdue.map(o => (
                   <tr key={o.task.id} className="border-b border-slate-100 align-top text-[13px] text-slate-700 last:border-0">
                     <th scope="row" className="py-3 pl-5 pr-3 font-normal">
@@ -145,7 +144,7 @@ function TaskReports() {
                     <td className="px-3 py-3">{o.team}</td>
                     <td className="px-3 py-3">{formatAdDate(o.task.due_date, system)}</td>
                     <td className="py-3 pl-3 pr-5 text-right font-bold text-critical-text">
-                      {o.days} {o.days === 1 ? 'day' : 'days'}
+                      {o.days === 0 ? 'Today' : `${o.days} ${o.days === 1 ? 'day' : 'days'}`}
                     </td>
                   </tr>
                 ))}

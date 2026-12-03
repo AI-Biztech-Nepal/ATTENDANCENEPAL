@@ -190,6 +190,7 @@ export function valueText(table: string, column: string, value: unknown, words: 
   if (WORDS.has(column)) {
     // Tasks call an approved task Completed everywhere in the app.
     if (table === 'tasks' && text === 'approved') return 'Completed';
+    if (table === 'tasks' && text === 'rejected') return 'Not done';
     if (text === 'hr') return 'HR';
     const plain = text.replace(/_/g, ' ');
     return plain.charAt(0).toUpperCase() + plain.slice(1);

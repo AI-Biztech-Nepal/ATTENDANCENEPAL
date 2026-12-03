@@ -8,6 +8,8 @@ import { colors } from '../theme';
 import Badge from '../components/Badge';
 import { formatAdDate, formatDateTime } from '../lib/calendar';
 import { loadProblem } from '../lib/kpiLoad';
+import { isMissed, isOverdue as overdueOn } from '../lib/taskClock';
+import { confirmAsync, notify } from '../components/hr/HrKit';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 
 const STATUS_TONE: Record<TaskStatus, 'good' | 'warning' | 'critical' | 'info' | 'neutral'> = {
@@ -18,6 +20,8 @@ const STATUS_TONE: Record<TaskStatus, 'good' | 'warning' | 'critical' | 'info' |
   rejected: 'critical',
 };
 const FILTERS: (TaskStatus | 'All')[] = ['All', 'pending', 'in_progress', 'submitted', 'approved', 'rejected'];
+/** A status in words; 'rejected' is a task marked not done. */
+const words = (status: TaskStatus | 'All') => (status === 'rejected' ? 'not done' : status.replace('_', ' '));
 
 const EMPTY_FORM = { employee_id: '', title: '', description: '', due_date: '' };
 
@@ -64,7 +68,18 @@ export default function TasksScreen() {
   const employeeName = (id: string) => employees.find(e => e.id === id)?.name ?? 'Unknown';
   const filtered = useMemo(() => (filter === 'All' ? tasks : tasks.filter(t => t.status === filter)), [tasks, filter]);
   const today = useMemo(nepalTodayIso, []);
-  const isOverdue = (t: Task) => (t.status === 'pending' || t.status === 'in_progress') && !!t.due_date && t.due_date < today;
+  const isOverdue = (t: Task) => overdueOn(t, today);
+
+  // "Mark as not done" on a finished task (it is then overdue, and the employee is told), or "Mark as done after all". A new time is
+  // given on the website.
+  async function mark(t: Task, done: boolean) {
+    if (!done && !(await confirmAsync('Mark as not done?', `"${t.title}" shows as overdue until it is given a new time, marked done after all, or cancelled. ${employeeName(t.assigned_to)} is told.`, 'Mark as not done'))) return;
+    const { data: auth } = await supabase.auth.getUser();
+    const change = done ? { status: 'approved', reviewed_by: null, reviewed_at: null } : { status: 'rejected', submitted_at: null, reviewed_by: auth.user?.id, reviewed_at: new Date().toISOString() };
+    const { data, error } = await supabase.from('tasks').update(change).eq('id', t.id).select('id');
+    if (error || !data?.length) notify('Not saved', error?.message ?? 'The task may be gone, or you may not be allowed to change it.');
+    reload();
+  }
 
   async function handleAssign() {
     if (!form.employee_id) {
@@ -128,7 +143,7 @@ export default function TasksScreen() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterBar}>
           {FILTERS.map(f => (
             <TouchableOpacity key={f} style={[styles.filterChip, filter === f && styles.filterChipActive]} onPress={() => setFilter(f)}>
-              <Text style={[styles.filterChipText, filter === f && styles.filterChipTextActive]}>{f.replace('_', ' ')}</Text>
+              <Text style={[styles.filterChipText, filter === f && styles.filterChipTextActive]}>{words(f)}</Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
@@ -154,7 +169,7 @@ export default function TasksScreen() {
                 </View>
               </View>
               <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <Badge tone={STATUS_TONE[t.status]}>{t.status.replace('_', ' ')}</Badge>
+                <Badge tone={STATUS_TONE[t.status]}>{words(t.status)}</Badge>
                 {isOverdue(t) && <Badge tone="critical">Overdue</Badge>}
               </View>
             </View>
@@ -187,6 +202,11 @@ export default function TasksScreen() {
               </Text>
             ) : null}
             <Text style={styles.meta}>Due {t.due_date ? formatAdDate(t.due_date, system) : '—'}</Text>
+            {t.status === 'approved' || isMissed(t) ? (
+              <TouchableOpacity style={styles.markBtn} onPress={() => mark(t, isMissed(t))} accessibilityRole="button" accessibilityLabel={`${isMissed(t) ? 'Mark as done after all' : 'Mark as not done'}: ${t.title}`}>
+                <Text style={styles.markBtnText}>{isMissed(t) ? 'Mark as done after all' : 'Mark as not done'}</Text>
+              </TouchableOpacity>
+            ) : null}
             {t.status === 'submitted' ? (
               <TouchableOpacity style={styles.reviewBtn} onPress={() => openReview(t)}>
                 <Text style={styles.reviewBtnText}>Review</Text>
@@ -194,7 +214,7 @@ export default function TasksScreen() {
             ) : null}
           </View>
         )}
-        ListEmptyComponent={<Text style={styles.empty}>No {filter !== 'All' ? filter.replace('_', ' ') : ''} tasks.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>No {filter !== 'All' ? words(filter) : ''} tasks.</Text>}
       />
 
       <Modal visible={showForm} transparent animationType="fade" onRequestClose={() => setShowForm(false)}>
@@ -305,6 +325,8 @@ const styles = StyleSheet.create({
   meta: { fontSize: 11, color: colors.slate500, marginTop: 6 },
   reviewBtn: { marginTop: 10, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 8, alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 16 },
   reviewBtnText: { color: colors.white, fontSize: 12, fontWeight: '700' },
+  markBtn: { marginTop: 10, minHeight: 44, borderWidth: 1, borderColor: colors.accent, borderRadius: 8, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14 },
+  markBtnText: { color: colors.accent, fontSize: 12, fontWeight: '700' },
   empty: { textAlign: 'center', marginTop: 40, color: colors.slate400, textTransform: 'capitalize' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 20 },
   modalSheet: { backgroundColor: colors.white, borderRadius: 16, maxHeight: '60%' },

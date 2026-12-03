@@ -10,7 +10,7 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatHoursMinutes } from '@/lib/shift';
 import { loadProblem } from '@/lib/kpiLoad';
 import { scheduledLog } from '@/lib/taskHours';
-import { formatDuration, formatSlot, slotLength, taskSlot, weekdayName } from '@/lib/taskSchedule';
+import { formatDuration, formatSlot, isMissed, slotLength, taskSlot, weekdayName } from '@/lib/taskSchedule';
 import type { Employee, Task, TaskTimeLog, TaskUpdate } from '@/lib/types';
 import { STATUS_LABEL, STATUS_TONE, isOverdue } from './taskStyles';
 import UpdateList, { UPDATES_FILE } from './UpdateList';
@@ -30,18 +30,23 @@ type Props = {
   onCancel: (task: Task) => Promise<string | null>;
   /** "Send back for rework" on a finished task: opens the form for the reason and the new time. */
   onRework: (task: Task) => void;
+  /** "Mark as not done" on a finished task (done: false), or "Mark as done after all" (true). Resolves to an error message, or null. */
+  onMark: (task: Task, done: boolean) => Promise<string | null>;
+  /** "Give a new time" to a task marked not done. */
+  onNewTime: (task: Task) => void;
 };
 
 const LABEL = 'mb-1.5 block text-xs font-bold text-slate-700';
 const FIELD = 'w-full rounded-[10px] border border-slate-300 bg-white px-3 text-sm text-ink';
+const SECOND = 'min-h-[44px] rounded-[10px] border border-teal-700 bg-white px-5 text-sm font-extrabold text-teal-700 hover:bg-teal-50 disabled:opacity-50';
 
 /** Everything about one task, in a panel that slides in from the right when its block (or row) is clicked: when,
  * who, the description, the employee's progress updates, the time actually tracked, their note — and, for a submitted task, the
  * review. A task completes by itself when its time is over (nobody marks it), so there is no button for that; a finished one can be sent back
- * for rework. A task that has
+ * for rework, or marked not done, which makes it overdue. A task that has
  * not been reviewed yet can be cancelled from the bottom of the panel: it is deleted, after asking. Completed and rejected
  * tasks are the record of work that was done, so they have no Cancel. */
-export default function TaskDetailPanel({ task, employee, nameOf, today, onClose, onReview, onPickTime, onCancel, onRework }: Props) {
+export default function TaskDetailPanel({ task, employee, nameOf, today, onClose, onReview, onPickTime, onCancel, onRework, onMark, onNewTime }: Props) {
   const { system } = useCalendarSystem();
   const confirm = useConfirm();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -113,9 +118,30 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
   const scheduledMinutes = slot ? Math.round(slotLength(slot) * 60) : 0;
   const trackedPct = scheduledMinutes > 0 ? Math.min(100, Math.round((trackedMinutes / scheduledMinutes) * 100)) : 0;
 
-  const canCancel = task.status === 'pending' || task.status === 'in_progress' || task.status === 'submitted';
+  const missed = isMissed(task);
+  const canCancel = task.status === 'pending' || task.status === 'in_progress' || task.status === 'submitted' || missed;
   // Someone who has left cannot be given the work again.
-  const canRework = (task.status === 'approved' || task.status === 'rejected') && employee?.status === 'active';
+  const canRework = (task.status === 'approved' || (task.status === 'rejected' && !missed)) && employee?.status === 'active';
+  const [marking, setMarking] = useState(false);
+  const [markError, setMarkError] = useState<string | null>(null);
+
+  async function mark(done: boolean) {
+    if (marking) return;
+    setMarkError(null);
+    if (!done) {
+      asking.current = true;
+      const sure = await confirm(`Mark "${task.title}" as not done? It shows as overdue until it is given a new time, marked done after all, or cancelled. ${employee?.name ?? 'The employee'} is told.`, {
+        title: 'Mark as not done?',
+        confirmLabel: 'Mark as not done',
+        cancelLabel: 'Leave it completed',
+      });
+      asking.current = false;
+      if (!sure) return;
+    }
+    setMarking(true);
+    setMarkError(await onMark(task, done));
+    setMarking(false);
+  }
 
   async function cancelTask() {
     if (cancelling) return;
@@ -219,6 +245,13 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
 
           <dt className="border-b border-slate-100 py-3.5 text-[13px] font-bold text-slate-600">Created</dt>
           <dd className="border-b border-slate-100 py-3.5 font-semibold text-ink">{formatAdDate(localDateKey(task.created_at), system)}</dd>
+
+          {missed && task.reviewed_at && (
+            <>
+              <dt className="border-b border-slate-100 py-3.5 text-[13px] font-bold text-slate-600">Marked not done</dt>
+              <dd className="border-b border-slate-100 py-3.5 font-bold text-rose-800">{formatAdDate(localDateKey(task.reviewed_at), system)}</dd>
+            </>
+          )}
 
           {task.status === 'approved' && task.reviewed_at && (
             <>
@@ -345,13 +378,36 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
           </section>
         )}
 
-        {canRework && (
+        {(canRework || task.status === 'approved' || missed) && (
           <section aria-labelledby="task-detail-rework" className="mt-8 border-t border-slate-200 pt-5">
-            <h3 id="task-detail-rework" className="mb-1 text-sm font-extrabold text-ink">Not done properly?</h3>
-            <p className="mb-3 text-[13px] leading-relaxed text-slate-600">Send it back with a reason and a new time. {employee?.name} is told.</p>
-            <button type="button" onClick={() => onRework(task)} className="min-h-[44px] rounded-[10px] border border-teal-700 bg-white px-5 text-sm font-extrabold text-teal-700 hover:bg-teal-50">
-              Send back for rework
-            </button>
+            <h3 id="task-detail-rework" className="mb-1 text-sm font-extrabold text-ink">{missed ? 'Overdue: marked not done' : 'Not done properly?'}</h3>
+            {markError && (
+              <p role="alert" className="mb-3 text-sm font-semibold text-critical-text">
+                {markError}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2.5">
+              {canRework && (
+                <button type="button" onClick={() => onRework(task)} className={SECOND}>
+                  Send back for rework
+                </button>
+              )}
+              {task.status === 'approved' && (
+                <button type="button" disabled={marking} onClick={() => mark(false)} className={SECOND}>
+                  Mark as not done
+                </button>
+              )}
+              {missed && employee?.status === 'active' && (
+                <button type="button" onClick={() => onNewTime(task)} className={SECOND}>
+                  Give a new time
+                </button>
+              )}
+              {missed && (
+                <button type="button" disabled={marking} onClick={() => mark(true)} className={SECOND}>
+                  Mark as done after all
+                </button>
+              )}
+            </div>
           </section>
         )}
 

@@ -8,7 +8,7 @@ import { formatAdDate, formatDateTime } from '../lib/calendar';
 import { isMissingTable } from '../lib/kpiLoad';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalDateKey } from '../lib/shift';
-import { daysBetween, formatDuration, formatSlot, isOverdue, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
+import { daysBetween, formatDuration, formatSlot, isMissed, isOverdue, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
 
 type Kind = 'overdue' | 'working' | 'upcoming' | 'done';
 
@@ -91,7 +91,7 @@ export default function MyTasksScreen() {
   const overdue = useMemo(() => tasks.filter(t => isOverdue(t, today)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, today]);
   const working = useMemo(() => tasks.filter(t => t.status === 'in_progress' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
   const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
-  const done = useMemo(() => tasks.filter(t => t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected').sort((a, b) => when(b).localeCompare(when(a))), [tasks]);
+  const done = useMemo(() => tasks.filter(t => (t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected') && !overdue.includes(t)).sort((a, b) => when(b).localeCompare(when(a))), [tasks, overdue]);
 
   /** "Today", "Tomorrow" or "Fri 27 Nov 2026", then "· 2:00–3:00 PM · 1 h" when it has a time. */
   function whenText(t: Task): string {
@@ -136,7 +136,7 @@ export default function MyTasksScreen() {
       <View key={t.id} style={[styles.card, kind === 'working' && styles.cardNow, kind === 'overdue' && styles.cardLate]}>
         <View style={styles.cardTop}>
           <Text style={styles.title}>{t.title}</Text>
-          {daysLate !== null && <Text style={[styles.tag, { color: colors.criticalText }]}>{daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</Text>}
+          {daysLate !== null && <Text style={[styles.tag, { color: colors.criticalText }]}>{isMissed(t) ? 'Marked not done' : daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</Text>}
           {kind === 'done' && t.status === 'approved' && <Text style={[styles.tag, { color: colors.goodText }]}>✓ Done</Text>}
           {kind === 'done' && t.status === 'submitted' && <Text style={[styles.tag, { color: colors.warningText }]}>Under review</Text>}
           {kind === 'done' && t.status === 'rejected' && <Text style={[styles.tag, { color: colors.criticalText }]}>Sent back</Text>}
