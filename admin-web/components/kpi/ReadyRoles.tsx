@@ -5,13 +5,13 @@ import { supabase } from '@/lib/supabase';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { monthDateRange, todayAnchor } from '@/lib/calendar';
-import { setupRow, type FormSetup } from '@/lib/kpiForms';
+import type { FormSetup } from '@/lib/kpiForms';
 import type { FormChoices } from '@/lib/kpiRoles';
 import type { KpiSettings } from '@/lib/kpiSettings';
 import { readyItems, readyQuestion, readyWork, rolesToMake } from '@/lib/readyRoles';
 import type { RoleSetup } from '@/lib/useKpiRoles';
 
-/** "Add ready-made spa roles": shown to an admin of a company set up as a spa while a ready role is missing. It saves what is
+/** "Add ready-made roles": shown to an admin of a company with KPI data set up while a ready role is missing. It saves what is
  * missing one step at a time; run again after a failure, it carries on from what is there. */
 export default function ReadyRoles({ data, setup, settings, onDone, className }: {
   data: RoleSetup;
@@ -24,11 +24,11 @@ export default function ReadyRoles({ data, setup, settings, onDone, className }:
   const confirm = useConfirm();
   const { system } = useCalendarSystem();
   const [saving, setSaving] = useState(false);
-  if (setup?.type !== 'spa' || !data.isAdmin || rolesToMake(data.roles, data.plans).length === 0) return null;
+  if (!setup || !data.isAdmin || rolesToMake(data.roles, data.plans, setup).length === 0) return null;
 
   async function add() {
     if (saving || !setup) return;
-    const work = readyWork(data.roles, data.plans, data.people, setup, data.checklists);
+    const work = readyWork(data.roles, data.plans, data.people, setup, data.checklists, settings);
     if (!(await confirm(readyQuestion(work), { title: 'Add the ready-made roles?', confirmLabel: 'Add them', cancelLabel: 'Not now' }))) return;
     setSaving(true);
     onDone('', '');
@@ -36,10 +36,6 @@ export default function ReadyRoles({ data, setup, settings, onDone, className }:
       setSaving(false);
       onDone('', `Could not add ${what}: ${e?.message ?? 'nothing was saved'}. Try again to carry on.`);
     };
-    if (work.setup) {
-      const saved = await supabase.from('kpi_form_setup').upsert(setupRow(work.setup), { onConflict: 'company_id' }).select('company_id');
-      if (!saved.data?.length) return stop('the forms', saved.error);
-    }
     const lists: FormChoices['checklists'] = [...data.checklists];
     for (const { name, who, once_per, items } of work.lists) {
       const made = await supabase.from('kpi_checklists').insert({ name, who, once_per, items }).select('kind');
@@ -57,7 +53,7 @@ export default function ReadyRoles({ data, setup, settings, onDone, className }:
       }
       const plan = await supabase
         .from('kpi_role_plans')
-        .upsert({ role_id: id, applies_from: from, items: readyItems(ready, lists, settings, work.setup ?? setup) }, { onConflict: 'role_id,applies_from' })
+        .upsert({ role_id: id, applies_from: from, items: readyItems(ready, lists, settings, setup) }, { onConflict: 'role_id,applies_from' })
         .select('role_id');
       if (!plan.data?.length) return stop(`the KPIs of "${ready.name}"`, plan.error);
     }
@@ -67,7 +63,7 @@ export default function ReadyRoles({ data, setup, settings, onDone, className }:
 
   return (
     <button type="button" onClick={add} disabled={saving} className={className}>
-      {saving ? 'Adding…' : 'Add ready-made spa roles'}
+      {saving ? 'Adding…' : 'Add ready-made roles'}
     </button>
   );
 }

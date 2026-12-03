@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { loadProblem } from './kpiLoad';
 import { SETUP_MIGRATION, setupFromRow, type FormSetup } from './kpiForms';
@@ -12,8 +12,6 @@ type Read = { row: Record<string, unknown> | null; isAdmin: boolean; companyId: 
 export function useFormSetup() {
   const { settings, loaded, reload } = useKpiSettings();
   const [read, setRead] = useState<Read | null>(null);
-  // Goes up to read the saved row again.
-  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -32,10 +30,9 @@ export function useFormSetup() {
     return () => {
       live = false;
     };
-  }, [version]);
+  }, []);
 
   const setup: FormSetup | null = useMemo(() => (read?.row ? setupFromRow(read.row, settings.word) : null), [read, settings.word]);
-  const again = useCallback(() => setVersion(v => v + 1), []);
   return {
     loading: !read || !loaded,
     setup,
@@ -45,7 +42,5 @@ export function useFormSetup() {
     error: read?.error ?? '',
     /** Reads the people word again, after the setup saves it. */
     reloadWords: reload,
-    /** Reads the saved setup again. */
-    reload: again,
   };
 }

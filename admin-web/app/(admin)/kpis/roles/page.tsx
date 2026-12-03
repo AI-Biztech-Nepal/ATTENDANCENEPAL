@@ -33,7 +33,7 @@ export default function KpiRolesPage() {
   const forms = useFormSetup();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
-  // What "Add ready-made spa roles" last did. After it the KPI data setup is read again (a form may have been switched on).
+  // What "Add ready-made roles" last did.
   const [added, setAdded] = useState({ notice: '', error: '' });
   const ready = !!data && loaded && own.loaded && !forms.loading;
   const readyMade = (className: string) =>
@@ -45,10 +45,7 @@ export default function KpiRolesPage() {
         className={className}
         onDone={(notice, error) => {
           setAdded({ notice, error });
-          if (notice || error) {
-            reload();
-            forms.reload();
-          }
+          if (notice || error) reload();
         }}
       />
     );
