@@ -12,7 +12,6 @@ import { Button, LoadProblems, Message, MonthStepper, Page, Segmented, SLATE } f
 import PersonKpis from '../components/kpi/PersonKpis';
 import { CustomerFormsReport, FeedbackReport } from '../components/kpi/FeedbackReport';
 import GiveFeedbackSheet from '../components/kpi/GiveFeedbackSheet';
-import { GuestHistoryProvider } from '../components/kpi/GuestHistory';
 
 type Section = 'kpis' | 'feedback';
 
@@ -105,11 +104,7 @@ function MyFeedback({ employeeId, anchor, onAnchor }: { employeeId: string; anch
         </Text>
       ) : null}
 
-      {shown && (
-        <GuestHistoryProvider>
-          <CustomerFormsReport periodLabel={label} forms={forms.forms} loading={forms.loading} error={forms.error} namesError={forms.namesError} />
-        </GuestHistoryProvider>
-      )}
+      {shown && <CustomerFormsReport periodLabel={label} forms={forms.forms} loading={forms.loading} error={forms.error} />}
 
       {formOpen && (
         <GiveFeedbackSheet

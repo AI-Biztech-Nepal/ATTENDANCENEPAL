@@ -6,7 +6,6 @@ import { useCalendarSystem } from '../../lib/CalendarSystemContext';
 import { RELATION_FROM, RELATION_LABEL, RELATION_ONE, feedbackCount, giverWords, ratingWord, summariseReport, type FeedbackItem } from '../../lib/colleagueFeedback';
 import { averageText, formWord, summariseRatings } from '../../lib/feedbackKpi';
 import type { FeedbackRead, MyCustomerForm } from '../../lib/useFeedback';
-import { GuestName } from './GuestHistory';
 import { SLATE } from './KpiUi';
 
 // What colleagues said about a person (with who gave each piece) and the customer forms typed in about them, laid out as reports. Used on the
@@ -133,9 +132,9 @@ export function FeedbackReport({ title, periodLabel, read, subject, actions, onR
   );
 }
 
-/** The customer forms typed in about the signed-in person, to read: the guest's name (tap it for the guest's history), the day, the rating. There
- * is nothing to edit here: the forms are typed in and changed by the admin only. */
-export function CustomerFormsReport({ periodLabel, forms, loading, error, namesError }: { periodLabel: string; forms: MyCustomerForm[]; loading: boolean; error: string; namesError: string }) {
+/** The customer forms typed in about the signed-in person, to read: the rating, the day and the comment, without saying who the customer was.
+ * There is nothing to edit here: the forms are typed in and changed by the admin only. */
+export function CustomerFormsReport({ periodLabel, forms, loading, error }: { periodLabel: string; forms: MyCustomerForm[]; loading: boolean; error: string }) {
   const { system } = useCalendarSystem();
   const summary = summariseRatings(forms.map(f => f.rating));
   return (
@@ -157,13 +156,11 @@ export function CustomerFormsReport({ periodLabel, forms, loading, error, namesE
             <Text style={s.empty}>No customer forms have been typed in for you in {periodLabel} yet.</Text>
           ) : (
             <View accessibilityLabel={`Customer forms in ${periodLabel}`}>
-              <NamesProblem text={namesError} />
               {forms.map(f => (
                 <View key={f.id} style={s.item}>
                   <RatingBadge rating={f.rating} />
                   <View style={{ flex: 1 }}>
                     <View style={s.itemLine}>
-                      {f.guest_name ? <GuestName name={f.guest_name} anchor={{ feedbackId: f.id }} /> : null}
                       <Text style={[s.itemDay, { fontWeight: '700' }]}>{formatAdDate(f.given_on, system)}</Text>
                       {f.reference ? <Text style={s.itemDay}>{f.reference}</Text> : null}
                       {f.recommend != null ? <Text style={s.itemDay}>Would recommend: {f.recommend} out of 10</Text> : null}

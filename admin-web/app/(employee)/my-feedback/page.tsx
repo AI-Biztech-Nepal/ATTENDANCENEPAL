@@ -14,11 +14,10 @@ import { PageBody } from '@/components/employee/parts';
 import MonthStepper from '@/components/kpi/MonthStepper';
 import { CustomerFormsReport, FeedbackReport } from '@/components/kpi/FeedbackReport';
 import GiveFeedbackDialog from '@/components/kpi/GiveFeedbackDialog';
-import { GuestHistoryProvider } from '@/components/kpi/GuestHistory';
 
 // Feedback, for the person signed in: what colleagues said about them, laid out as a report (with who gave each piece), with a
 // "Give feedback" button that opens the feedback form so they can give feedback to anyone they work with; and the customer forms
-// typed in about them with each guest's name, to read only (the admin types them in and changes them). What was said in a month
+// typed in about them, to read only and without the customers' names (the admin types them in and changes them). What was said in a month
 // is read once HR has published the month (the database holds the same rule); giving feedback never waits.
 export default function MyFeedbackPage() {
   usePageTitle('Feedback');
@@ -86,11 +85,7 @@ export default function MyFeedbackPage() {
           </p>
         )}
 
-        {shown && (
-          <GuestHistoryProvider>
-            <CustomerFormsReport periodLabel={label} forms={forms.forms} loading={forms.loading} error={forms.error} namesError={forms.namesError} />
-          </GuestHistoryProvider>
-        )}
+        {shown && <CustomerFormsReport periodLabel={label} forms={forms.forms} loading={forms.loading} error={forms.error} />}
       </div>
 
       {formOpen && (

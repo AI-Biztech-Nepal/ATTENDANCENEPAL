@@ -59,8 +59,8 @@ const toItem = (r: ItemRow, names: Map<string, string>): FeedbackItem => ({ id: 
 
 /**
  * The names that go with some rows: who gave each piece of colleague feedback, or each customer form's guest. Read through a
- * function that hands over only the name, and only for rows the signed-in person may see (admin / HR of the company, or the
- * person the rows are about). A failed read leaves the rows without names and says why.
+ * function that hands over only the name, and only for rows the signed-in person may see: admin / HR of the company, and for
+ * colleague feedback also the person it is about. A failed read leaves the rows without names and says why.
  */
 async function readNames(fn: 'colleague_feedback_givers' | 'customer_feedback_guest_names', ids: string[]): Promise<{ names: Map<string, string>; error: string }> {
   const names = new Map<string, string>();
@@ -181,16 +181,17 @@ export function useMyFeedback(start: string, end: string, refresh = 0): Feedback
   return done && done.key === key ? { loading: false, items: done.items, error: done.error, namesError: done.namesError } : { loading: true, items: [], error: '', namesError: '' };
 }
 
-/** A customer form as it is read in a report: read only, with the guest's name (never their phone or email). */
+/** A customer form as it is read in a report: read only, never with the guest's phone or email. The guest's name is filled in on an
+ * admin's report only: an employee is not shown who the customer was. */
 export type MyCustomerForm = { id: string; given_on: string; reference: string | null; rating: number | null; recommend: number | null; comment: string | null; guest_name: string | null };
 
 type FormRow = Omit<MyCustomerForm, 'guest_name'>;
 
-/** The customer forms typed in about one person between two days, with each guest's name. The person can only read them: typing
- * in and editing are for admin and HR. `employeeId` is asked for explicitly, because HR can read every form and the employee's
+/** The customer forms typed in about one person between two days, with each guest's name when `withNames` asks for it. The person can only
+ * read them: typing in and editing are for admin and HR. `employeeId` is asked for explicitly, because HR can read every form and the employee's
  * own page must only show their own. */
-export function useMyCustomerForms(employeeId: string | null, start: string, end: string, refresh = 0): { loading: boolean; forms: MyCustomerForm[]; error: string; namesError: string } {
-  const key = `${employeeId}|${start}|${end}|${refresh}`;
+export function useMyCustomerForms(employeeId: string | null, start: string, end: string, refresh = 0, withNames = false): { loading: boolean; forms: MyCustomerForm[]; error: string; namesError: string } {
+  const key = `${employeeId}|${start}|${end}|${refresh}|${withNames}`;
   const [done, setDone] = useState<{ key: string; forms: MyCustomerForm[]; error: string; namesError: string } | null>(null);
 
   useEffect(() => {
@@ -210,7 +211,7 @@ export function useMyCustomerForms(employeeId: string | null, start: string, end
       'the customer forms',
       MIGRATION.forms
     ).then(async ({ rows, error }) => {
-      const named = error ? { names: new Map<string, string>(), error: '' } : await readNames('customer_feedback_guest_names', rows.map(r => r.id));
+      const named = error || !withNames ? { names: new Map<string, string>(), error: '' } : await readNames('customer_feedback_guest_names', rows.map(r => r.id));
       if (live) setDone({ key, forms: rows.map(r => ({ ...r, guest_name: named.names.get(r.id) ?? null })), error, namesError: named.error });
     });
     return () => {

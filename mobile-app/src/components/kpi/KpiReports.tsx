@@ -313,8 +313,9 @@ function UtilisationReport({ ctx }: { ctx: ReportContext }) {
 // Guest feedback and NPS: the forms
 // ---------------------------------------------------------------------------
 
+// Who the customer was is on an admin's report only, never on the employee's own.
 function useForms(ctx: ReportContext) {
-  return useMyCustomerForms(ctx.employeeId, ctx.start, ctx.end);
+  return useMyCustomerForms(ctx.employeeId, ctx.start, ctx.end, 0, !ctx.mine);
 }
 
 const FormComment = ({ f }: { f: MyCustomerForm }) => (f.comment ? <Text style={r.comment}>{f.comment}</Text> : <Text style={r.noComment}>No comment.</Text>);
