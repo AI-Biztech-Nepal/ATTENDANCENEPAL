@@ -7,7 +7,9 @@ import { colors } from '../theme';
 import { formatAdDate } from '../lib/calendar';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalDateKey } from '../lib/shift';
-import { daysBetween, formatDuration, formatSlot, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
+import { daysBetween, formatDuration, formatSlot, isOverdue, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
+
+type Kind = 'overdue' | 'working' | 'upcoming' | 'done';
 
 /** How many finished tasks are listed before "Show all". */
 const DONE_SHOWN = 8;
@@ -16,8 +18,8 @@ const DONE_SHOWN = 8;
 const when = (t: Task) => `${t.due_date ?? '9999-12-31'}T${t.start_time ?? '99:99'}`;
 
 /** The employee's own tasks, to look at. The manager enters the work and the clock does the rest (a task starts when its time begins and is
- * done when its time ends), so there is nothing to accept, start or finish here: what they are working on now, what is coming up, and what
- * is done. A new task is announced in the bell. Kept in step with admin-web/app/(employee)/my-tasks/page.tsx. */
+ * done when its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is
+ * coming up, and what is done. A new task is announced in the bell. Kept in step with admin-web/app/(employee)/my-tasks/page.tsx. */
 export default function MyTasksScreen() {
   const { system } = useCalendarSystem();
   const [employeeId, setEmployeeId] = useState<string | null>(null);
@@ -75,8 +77,9 @@ export default function MyTasksScreen() {
 
   const today = nepalDateKey(new Date(clock).toISOString());
   const tasks = useMemo(() => rawTasks.map(t => withTimeStatus(t, clock)), [rawTasks, clock]);
-  const working = useMemo(() => tasks.filter(t => t.status === 'in_progress').sort((a, b) => when(a).localeCompare(when(b))), [tasks]);
-  const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending').sort((a, b) => when(a).localeCompare(when(b))), [tasks]);
+  const overdue = useMemo(() => tasks.filter(t => isOverdue(t, today)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, today]);
+  const working = useMemo(() => tasks.filter(t => t.status === 'in_progress' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
+  const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
   const done = useMemo(() => tasks.filter(t => t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected').sort((a, b) => when(b).localeCompare(when(a))), [tasks]);
 
   /** "Today", "Tomorrow" or "Fri 27 Nov 2026", then "· 2:00–3:00 PM · 1 h" when it has a time. */
@@ -90,15 +93,17 @@ export default function MyTasksScreen() {
     return slot ? `${day} · ${formatSlot(slot)} · ${formatDuration(slotLength(slot))}` : `${day} · no time set yet`;
   }
 
-  function card(t: Task, kind: 'working' | 'upcoming' | 'done') {
+  function card(t: Task, kind: Kind) {
     const start = slotStartMs(t);
     const end = slotEndMs(t);
     const pct = kind === 'working' && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
     const left = kind === 'working' && end !== null ? Math.max(0, Math.ceil((end - clock) / 60000)) : null;
+    const daysLate = kind === 'overdue' && t.due_date ? daysBetween(t.due_date, today) : null;
     return (
-      <View key={t.id} style={[styles.card, kind === 'working' && styles.cardNow]}>
+      <View key={t.id} style={[styles.card, kind === 'working' && styles.cardNow, kind === 'overdue' && styles.cardLate]}>
         <View style={styles.cardTop}>
           <Text style={styles.title}>{t.title}</Text>
+          {daysLate !== null && <Text style={[styles.tag, { color: colors.criticalText }]}>{daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</Text>}
           {kind === 'done' && t.status === 'approved' && <Text style={[styles.tag, { color: colors.goodText }]}>✓ Done</Text>}
           {kind === 'done' && t.status === 'submitted' && <Text style={[styles.tag, { color: colors.warningText }]}>Under review</Text>}
           {kind === 'done' && t.status === 'rejected' && <Text style={[styles.tag, { color: colors.criticalText }]}>Sent back</Text>}
@@ -117,7 +122,7 @@ export default function MyTasksScreen() {
     );
   }
 
-  function section(title: string, list: Task[], kind: 'working' | 'upcoming' | 'done', empty: string, shown: Task[] = list) {
+  function section(title: string, list: Task[], kind: Kind, empty: string, shown: Task[] = list) {
     return (
       <View style={styles.section}>
         <View style={styles.sectionHead}>
@@ -162,6 +167,7 @@ export default function MyTasksScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       {loadError ? <Text style={styles.error}>{loadError}</Text> : null}
+      {overdue.length > 0 && section('Overdue', overdue, 'overdue', '')}
       {section('Working on now', working, 'working', 'Nothing in progress right now.')}
       {section('Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
       {section('Done', done, 'done', 'No finished tasks yet.', showAllDone ? done : done.slice(0, DONE_SHOWN))}
@@ -181,6 +187,7 @@ const styles = StyleSheet.create({
   countText: { fontSize: 12, fontWeight: '700', color: colors.slate500 },
   card: { backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.slate200, padding: 14, marginBottom: 10 },
   cardNow: { borderColor: colors.accent },
+  cardLate: { borderColor: colors.critical },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   title: { fontSize: 15, fontWeight: '700', color: colors.ink, flex: 1 },
   tag: { fontSize: 12, fontWeight: '800' },

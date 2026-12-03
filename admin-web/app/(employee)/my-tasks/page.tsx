@@ -7,11 +7,14 @@ import { PageBody } from '@/components/employee/parts';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { nepalDateKey } from '@/lib/shift';
-import { formatDuration, formatSlot, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
+import { daysBetween, formatDuration, formatSlot, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
+import { bucketOf } from '@/lib/taskReport';
 import type { Task } from '@/lib/types';
 
 /** How many finished tasks are listed before "Show all". */
 const DONE_SHOWN = 8;
+
+type Kind = 'overdue' | 'working' | 'upcoming' | 'done';
 
 /** Oldest first by day and start time; a task with no day goes last, and one with a day but no time goes after that day's timed tasks. */
 const when = (t: Task) => `${t.due_date ?? '9999-12-31'}T${t.start_time ?? '99:99'}`;
@@ -25,8 +28,8 @@ function timeLeft(minutes: number): string {
 }
 
 /** The employee's own tasks, to look at. The manager enters the work and the clock does the rest (a task starts when its time begins and is
- * done when its time ends), so there is nothing to accept, start or finish here: what they are working on now, what is coming up, and what
- * is done. A new task is announced in the bell. */
+ * done when its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is
+ * coming up, and what is done. A new task is announced in the bell. */
 export default function MyTasksPage() {
   usePageTitle('My Tasks');
   const { system } = useCalendarSystem();
@@ -88,8 +91,10 @@ export default function MyTasksPage() {
 
   const today = nepalDateKey(new Date(clock).toISOString());
   const tasks = useMemo(() => rawTasks.map(t => withTimeStatus(t, clock)), [rawTasks, clock]);
-  const working = useMemo(() => tasks.filter(t => t.status === 'in_progress').sort((a, b) => when(a).localeCompare(when(b))), [tasks]);
-  const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending').sort((a, b) => when(a).localeCompare(when(b))), [tasks]);
+  // Still open after its day (only a task with no time can be: a timed one is done by the clock). The same rule as Task reports.
+  const overdue = useMemo(() => tasks.filter(t => bucketOf(t, clock, today) === 'overdue').sort((a, b) => when(a).localeCompare(when(b))), [tasks, clock, today]);
+  const working = useMemo(() => tasks.filter(t => t.status === 'in_progress' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
+  const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
   const done = useMemo(() => tasks.filter(t => t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected').sort((a, b) => when(b).localeCompare(when(a))), [tasks]);
   const doneShown = showAllDone ? done : done.slice(0, DONE_SHOWN);
 
@@ -104,15 +109,17 @@ export default function MyTasksPage() {
     return slot ? `${day} · ${formatSlot(slot)} · ${formatDuration(slotLength(slot))}` : `${day} · no time set yet`;
   }
 
-  function card(t: Task, kind: 'working' | 'upcoming' | 'done') {
+  function card(t: Task, kind: Kind) {
     const start = slotStartMs(t);
     const end = slotEndMs(t);
     const pct = kind === 'working' && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
     const left = kind === 'working' && end !== null ? Math.max(0, Math.ceil((end - clock) / 60000)) : null;
+    const daysLate = kind === 'overdue' && t.due_date ? daysBetween(t.due_date, today) : null;
     return (
-      <li key={t.id} className={`rounded-xl border bg-white p-4 shadow-sm ${kind === 'working' ? 'border-accent' : 'border-slate-200'}`}>
+      <li key={t.id} className={`rounded-xl border bg-white p-4 shadow-sm ${kind === 'overdue' ? 'border-rose-300' : kind === 'working' ? 'border-accent' : 'border-slate-200'}`}>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <h3 className="min-w-0 text-[15px] font-semibold text-ink">{t.title}</h3>
+          {daysLate !== null && <span className="text-xs font-bold text-rose-700">{daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</span>}
           {kind === 'done' && t.status === 'approved' && (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
@@ -138,7 +145,7 @@ export default function MyTasksPage() {
     );
   }
 
-  function section(id: string, title: string, list: Task[], kind: 'working' | 'upcoming' | 'done', empty: string, shown: Task[] = list) {
+  function section(id: string, title: string, list: Task[], kind: Kind, empty: string, shown: Task[] = list) {
     return (
       <section aria-labelledby={id} className="mb-8">
         <h2 id={id} className="mb-3 flex items-center gap-2 text-base font-extrabold text-ink">
@@ -175,6 +182,7 @@ export default function MyTasksPage() {
             {loadError}
           </p>
         )}
+        {overdue.length > 0 && section('tasks-overdue', 'Overdue', overdue, 'overdue', '')}
         {section('tasks-now', 'Working on now', working, 'working', 'Nothing in progress right now.')}
         {section('tasks-upcoming', 'Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
         {section('tasks-done', 'Done', done, 'done', 'No finished tasks yet.', doneShown)}

@@ -52,6 +52,12 @@ export function withTimeStatus<T extends Task>(task: T, nowMs: number): T {
   return task;
 }
 
+/** Still open after its day (only a task with no time can be: a timed one is done by the clock, so pass it through withTimeStatus first).
+ * The same rule as 'overdue' in admin-web/lib/taskReport.ts. */
+export function isOverdue(task: Pick<Task, 'status' | 'due_date'>, today: string): boolean {
+  return (task.status === 'pending' || task.status === 'in_progress') && !!task.due_date && task.due_date < today;
+}
+
 function clock(hour: number): string {
   const h = Math.floor(hour);
   const min = Math.round((hour - h) * 60);
