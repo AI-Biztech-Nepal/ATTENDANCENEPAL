@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Text as SvgText } from 'react-native-svg';
 import { colors } from '../../theme';
@@ -17,13 +17,51 @@ import type { PersonColleagues } from '../../lib/useColleagueKpi';
 import type { PersonFeedback } from '../../lib/useFeedbackKpi';
 import type { PersonRebooking } from '../../lib/useRebookingKpi';
 import { useKpiSettings } from '../../lib/useKpiSettings';
+import { FORM_KPIS, formDetail, formFigure, formKpiGroup, isAtMost, isRunning, kindOf, standing, targetText, type PlanItem } from '../../lib/kpiRoles';
+import type { FormValues } from '../../lib/useKpiRoles';
 import { Bars, KPI_COLORS, Pie, Ring } from './KpiCharts';
+import { STANDING } from './PublishedFigures';
 import { Card, CardLink, Compare, LegendRow, Message, SLATE, Stat, UNREAD, useCardMode } from './KpiUi';
 
 // The KPI cards of the phone app: the same cards, numbers and words as the website's (admin-web/components/kpi/EmployeeKpiCards.tsx), one under
 // the other. A card with nothing to show draws its own chart empty instead of writing a sentence; a card whose numbers could not be read says so.
 
 const dayCount = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+
+/** The targets of the person's role, by KPI (lib/kpiRoles). Without them the cards say nothing about targets. */
+const TargetsContext = createContext<Map<string, PlanItem> | null>(null);
+export const TargetsProvider = TargetsContext.Provider;
+
+/** Under a card's number: its monthly target and how the month stands against it. `unknown` shows the target alone (still loading,
+ * unreadable, or a month not begun). `compact` is for a row inside a card. */
+function TargetLine({ kpi, value, unknown = false, running = false, detail = '', compact = false }: {
+  kpi: string;
+  value: number | null;
+  unknown?: boolean;
+  /** A total still growing: short of "at least" it is in progress, not below. */
+  running?: boolean;
+  /** The figure the target is set on, when the card does not already show it. */
+  detail?: string;
+  compact?: boolean;
+}) {
+  const item = useContext(TargetsContext)?.get(kpi);
+  if (!item) return null;
+  if (item.target == null) return compact ? null : <View style={st.target}><Text style={st.targetDetail}>No target</Text></View>;
+  const state = unknown ? null : standing(value, item.target, isAtMost(item), running);
+  return (
+    <View style={compact ? st.targetCompact : st.target}>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={st.targetText}>{targetText(kindOf(kpi), item.target, isAtMost(item))}</Text>
+        {detail ? <Text style={st.targetDetail}>{detail}</Text> : null}
+      </View>
+      {state ? (
+        <View style={[st.pill, { backgroundColor: STANDING[state].bg }]}>
+          <Text style={[st.pillText, { color: STANDING[state].ink }]}>{STANDING[state].text}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 /** What a ring card draws when there is nothing to show yet: the ring itself, empty, with dashes for the numbers. */
 function EmptyRingBody({ aria, small, rows }: { aria: string; small?: string; rows: { color: string; label: string; bordered?: boolean }[] }) {
@@ -76,9 +114,11 @@ function BigNumber({ value, caption, faint = false, suffix, label }: { value: st
 
 /** A KPI the company added itself: the number typed in for this person for the month, as it was typed in, with a plain comparison against last
  * month's. There is nothing to chart: it is one number, so it is shown as one. */
-export function OwnKpiCard({ eyebrow, name, data, monthName, previousName, notStarted }: {
+export function OwnKpiCard({ eyebrow, name, kpiId, data, monthName, previousName, notStarted }: {
   eyebrow: string;
   name: string;
+  /** "own:<id>", to find its target. */
+  kpiId: string;
   data: { loading: boolean; current: number | null; previous: number | null; error: string };
   monthName: string;
   previousName: string;
@@ -95,6 +135,57 @@ export function OwnKpiCard({ eyebrow, name, data, monthName, previousName, notSt
   return (
     <Card eyebrow={eyebrow} name={name} footer={footer}>
       {body}
+      <TargetLine kpi={kpiId} value={data.current} unknown={data.loading || !!data.error || notStarted} />
+    </Card>
+  );
+}
+
+/** A KPI worked out from a KPI data form (see kpi_form_values() in the database): the month's figure, what it was worked out from, and
+ * last month's. Only a role that has it shows it. With nothing typed in for the month it shows a dash. */
+export function FormKpiCard({ kpi, data, monthName, previousName, thisMonthSoFar, notStarted }: {
+  kpi: string;
+  data: FormValues;
+  monthName: string;
+  previousName: string;
+  thisMonthSoFar: boolean;
+  notStarted: boolean;
+}) {
+  const mode = useCardMode();
+  const { words } = useKpiSettings();
+  const now = data.current.get(kpi);
+  const last = data.previous.get(kpi);
+  // A checklist's name comes with its numbers.
+  const name = FORM_KPIS[kpi]?.name ?? (now?.label || last?.label || 'Checklist');
+  const value = notStarted || data.loading || data.error ? null : (now?.value ?? null);
+  let body: React.ReactNode;
+  if (data.loading) body = <Message title="Loading…" />;
+  else if (data.error) body = <Message title={UNREAD.title} text={UNREAD.text} />;
+  else if (value == null || !now) body = <BigNumber value="–" faint caption={`for ${monthName}`} label={notStarted ? 'This month has not started' : `No figure ${mode.mine ? 'for you ' : ''}in ${monthName}`} />;
+  else {
+    const figure = formFigure(kpi, value);
+    const detail = formDetail(kpi, now);
+    body = (
+      <View style={{ gap: 4 }}>
+        <BigNumber value={figure.big} suffix={figure.unit || undefined} />
+        {detail ? <Text style={st.caption}>{detail}</Text> : null}
+      </View>
+    );
+  }
+  let footer: React.ReactNode = null;
+  if (value != null && last?.value != null) {
+    const percent = kindOf(kpi) === 'percent' || kindOf(kpi) === 'ratio';
+    // A total still growing is not "down" for being short of a whole month.
+    footer =
+      thisMonthSoFar && isRunning(kpi) ? (
+        `${previousName} in all: ${formFigure(kpi, last.value).big}`
+      ) : (
+        <Compare change={compare(value, last.value, { name: previousName, unit: percent ? 'points' : 'number', shown: percent ? formFigure(kpi, last.value).big : undefined })} />
+      );
+  }
+  return (
+    <Card eyebrow={words.t(formKpiGroup(kpi))} name={name} footer={footer}>
+      {body}
+      <TargetLine kpi={kpi} value={value} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar && isRunning(kpi)} />
     </Card>
   );
 }
@@ -160,9 +251,12 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
         );
     }
   }
+  // The target is on the days both present and on time, out of the working days.
+  const both = current?.tracked && current.expectedDays > 0 ? Math.round(((current.presentDays - current.lateDays) / current.expectedDays) * 100) : null;
   return (
     <Card eyebrow={eyebrow} name={name} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
       {body}
+      <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} detail={both == null || notStarted ? '' : `Present and on time: ${both}%`} />
     </Card>
   );
 }
@@ -210,6 +304,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
   return (
     <Card eyebrow={eyebrow} name={name} footer={footer} report="services" reportable={!data.loading && !data.error && !notStarted && data.monthHasData}>
       {body}
+      <TargetLine kpi="services" value={data.monthHasData ? total : null} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar} />
     </Card>
   );
 }
@@ -259,6 +354,7 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
   return (
     <Card eyebrow={eyebrow} name={name} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
       {body}
+      <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -307,6 +403,7 @@ export function UtilisationCard({ eyebrow, name, data, monthName, previousName, 
   return (
     <Card eyebrow={eyebrow} name={name} footer={footer} report="utilisation" reportable={!data.loading && !data.error && !notStarted && pct != null}>
       {body}
+      <TargetLine kpi="utilisation" value={pct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -361,6 +458,7 @@ export function FeedbackCard({ eyebrow, name, data, monthName, previousName, not
       }
     >
       {body}
+      <TargetLine kpi="feedback" value={state.kind === 'ok' ? state.summary.average : null} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -437,6 +535,7 @@ export function NpsCard({ eyebrow, name, data, monthName, previousName, notStart
   return (
     <Card eyebrow={eyebrow} name={name} footer={footer} report="nps" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
       {body}
+      <TargetLine kpi="nps" value={state.kind === 'ok' ? state.summary.score : null} unknown={data.loading || !!data.error || notStarted} />
     </Card>
   );
 }
@@ -489,6 +588,7 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted 
                 <View style={{ flex: 1 }}>
                   <Text style={st.colName}>{label}</Text>
                   {meta ? <Text style={st.colMeta}>{meta}</Text> : null}
+                  <TargetLine compact kpi={id} value={state.kind === 'ok' ? state.average : null} unknown={!!data.error || notStarted} />
                 </View>
                 <Text style={st.colValue}>
                   {state.kind === 'ok' ? averageText(state.average) : <Text style={{ color: colors.slate400 }}>–</Text>}
@@ -517,6 +617,12 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted 
 }
 
 const st = StyleSheet.create({
+  target: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: colors.slate200, marginTop: 12, paddingTop: 12 },
+  targetCompact: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4, marginTop: 4 },
+  targetText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  targetDetail: { fontSize: 12.5, color: SLATE[600] },
+  pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  pillText: { fontSize: 12, fontWeight: '800' },
   legend: { marginTop: 14, gap: 8 },
   big: { fontSize: 34, fontWeight: '800', color: colors.ink, lineHeight: 38 },
   bigSuffix: { fontSize: 15, fontWeight: '600', color: SLATE[600] },
