@@ -230,6 +230,15 @@ export type TaskTimeLog = {
   created_at: string;
 };
 
+/** A progress note the task's assignee wrote on it. */
+export type TaskUpdate = {
+  id: string;
+  task_id: string;
+  employee_id: string;
+  note: string;
+  created_at: string;
+};
+
 export type LeaveType = 'sick' | 'casual' | 'annual' | 'unpaid';
 
 export type LeaveRequest = {

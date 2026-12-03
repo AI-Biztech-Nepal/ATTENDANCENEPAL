@@ -8,14 +8,18 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { formatAdDate, formatTime, localDateKey } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatHoursMinutes } from '@/lib/shift';
+import { loadProblem } from '@/lib/kpiLoad';
 import { scheduledLog } from '@/lib/taskHours';
 import { formatDuration, formatSlot, slotLength, taskSlot, weekdayName } from '@/lib/taskSchedule';
-import type { Employee, Task, TaskTimeLog } from '@/lib/types';
+import type { Employee, Task, TaskTimeLog, TaskUpdate } from '@/lib/types';
 import { STATUS_LABEL, STATUS_TONE, isOverdue } from './taskStyles';
+import UpdateList, { UPDATES_FILE } from './UpdateList';
 
 type Props = {
   task: Task;
   employee: Employee | undefined;
+  /** The name of anyone: a progress update written by someone who had the task before. */
+  nameOf: (employeeId: string) => string;
   today: string;
   onClose: () => void;
   /** Approve or reject a submitted task. Resolves to an error message, or null when it worked. */
@@ -30,15 +34,18 @@ const LABEL = 'mb-1.5 block text-xs font-bold text-slate-700';
 const FIELD = 'w-full rounded-[10px] border border-slate-300 bg-white px-3 text-sm text-ink';
 
 /** Everything about one task, in a panel that slides in from the right when its block (or row) is clicked: when,
- * who, the description, the time actually tracked, the employee's note — and, for a submitted task, the
+ * who, the description, the employee's progress updates, the time actually tracked, their note — and, for a submitted task, the
  * review. A task completes by itself when its time is over (nobody marks it), so there is no button for that. A task that has
  * not been reviewed yet can be cancelled from the bottom of the panel: it is deleted, after asking. Completed and rejected
  * tasks are the record of work that was done, so they have no Cancel. */
-export default function TaskDetailPanel({ task, employee, today, onClose, onReview, onPickTime, onCancel }: Props) {
+export default function TaskDetailPanel({ task, employee, nameOf, today, onClose, onReview, onPickTime, onCancel }: Props) {
   const { system } = useCalendarSystem();
   const confirm = useConfirm();
   const closeRef = useRef<HTMLButtonElement>(null);
   const [logs, setLogs] = useState<TaskTimeLog[]>([]);
+  // Null until read.
+  const [updates, setUpdates] = useState<TaskUpdate[] | null>(null);
+  const [updatesError, setUpdatesError] = useState('');
   const [now, setNow] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'approved' | 'rejected' | null>(null);
@@ -63,6 +70,20 @@ export default function TaskDetailPanel({ task, employee, today, onClose, onRevi
     const id = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(id);
   }, []);
+
+  // Read when the panel opens and again each time its clock moves, so an update posted meanwhile shows.
+  useEffect(() => {
+    if (now === null) return;
+    supabase
+      .from('task_updates')
+      .select('*')
+      .eq('task_id', task.id)
+      .order('created_at', { ascending: true })
+      .then(({ data, error }) => {
+        setUpdatesError(loadProblem('the progress updates table', error, UPDATES_FILE));
+        if (!error) setUpdates((data as TaskUpdate[] | null) ?? []);
+      });
+  }, [task.id, now]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -98,6 +119,7 @@ export default function TaskDetailPanel({ task, employee, today, onClose, onRevi
     const extra = [
       trackedMinutes > 0 ? ` The ${formatHoursMinutes(trackedMinutes)} tracked on it is deleted too.` : '',
       running ? ' Its running timer stops.' : '',
+      updates?.length ? ' Its progress updates are deleted too.' : '',
     ].join('');
     asking.current = true;
     const sure = await confirm(`Cancel "${task.title}"? It is removed from ${who}'s timetable and task list for good.${extra} This cannot be undone.`, {
@@ -207,6 +229,19 @@ export default function TaskDetailPanel({ task, employee, today, onClose, onRevi
             <p className="text-sm leading-relaxed text-slate-700">{task.description}</p>
           </section>
         )}
+
+        <section aria-labelledby="task-detail-updates" className="mt-5">
+          <h3 id="task-detail-updates" className="mb-1.5 text-sm font-extrabold text-ink">Progress updates</h3>
+          {updatesError ? (
+            <p role="alert" className="text-[13px] text-critical-text">{updatesError}</p>
+          ) : !updates ? (
+            <p className="text-[13px] text-slate-600">Loading…</p>
+          ) : updates.length === 0 ? (
+            <p className="text-[13px] text-slate-600">No updates yet.</p>
+          ) : (
+            <UpdateList updates={updates} nameOf={id => (id === task.assigned_to ? null : nameOf(id))} />
+          )}
+        </section>
 
         <section aria-labelledby="task-detail-time" className="mt-5">
           <div className="flex items-baseline justify-between gap-3">

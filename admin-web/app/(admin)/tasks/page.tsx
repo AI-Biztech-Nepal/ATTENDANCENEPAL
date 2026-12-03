@@ -10,7 +10,7 @@ import TaskDetailPanel from '@/components/tasks/TaskDetailPanel';
 import TaskTimetable from '@/components/tasks/TaskTimetable';
 import TaskWeek from '@/components/tasks/TaskWeek';
 import { STATUS_LABEL, isOpen } from '@/components/tasks/taskStyles';
-import { formatAdDate, stepWeek, weekRange } from '@/lib/calendar';
+import { formatAdDate, formatDateTime, stepWeek, weekRange } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { nepalTodayIso, punchMinuteOfDay, resolveShift } from '@/lib/shift';
 import { fetchMyCompanyWeekOffConfig } from '@/lib/weekOff';
@@ -30,7 +30,7 @@ import {
   withTimeStatus,
   workingDay,
 } from '@/lib/taskSchedule';
-import type { CompanyHoliday, Employee, LeaveRequest, Shift, Task, TaskStatus } from '@/lib/types';
+import type { CompanyHoliday, Employee, LeaveRequest, Shift, Task, TaskStatus, TaskUpdate } from '@/lib/types';
 
 /** The timetable shows one day (employees by hour) or a whole week (employees by day). */
 type View = 'day' | 'week';
@@ -73,6 +73,9 @@ export default function TasksPage() {
   const [department, setDepartment] = useState('');
   const [nowMin, setNowMin] = useState<number | null>(null);
   const [showReviewList, setShowReviewList] = useState(false);
+  // Progress updates employees posted in the last 7 days, newest first.
+  const [recentUpdates, setRecentUpdates] = useState<TaskUpdate[]>([]);
+  const [showUpdates, setShowUpdates] = useState(false);
   // The key above the timetable is a set of toggles: none picked = show everything.
   const [filters, setFilters] = useState<Set<Filter>>(new Set());
   const [assign, setAssign] = useState<AssignInitial | null>(null);
@@ -177,6 +180,26 @@ export default function TasksPage() {
   }, []);
 
   const tasks = useMemo(() => rawTasks.map(t => withTimeStatus(t, clock)), [rawTasks, clock]);
+
+  // Read again each minute, so a new one shows without a reload. A failed read leaves the button off; the task's details say why.
+  useEffect(() => {
+    supabase
+      .from('task_updates')
+      .select('*')
+      .gte('created_at', new Date(clock - 7 * 86400000).toISOString())
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (data) setRecentUpdates(data as TaskUpdate[]);
+      });
+  }, [clock]);
+  // Without those of a task cancelled since they were read.
+  const updateRows = useMemo(() => {
+    const byId = new Map(tasks.map(t => [t.id, t]));
+    return recentUpdates.flatMap(update => {
+      const task = byId.get(update.task_id);
+      return task ? [{ update, task }] : [];
+    });
+  }, [recentUpdates, tasks]);
 
 
   // A task whose time is over is completed. The screen already shows it so (withTimeStatus); this also saves it, once, for the people and
@@ -448,6 +471,17 @@ export default function TasksPage() {
             </FilterButton>
           </div>
           <div className="flex flex-wrap gap-2">
+            {updateRows.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUpdates(s => !s)}
+                aria-expanded={showUpdates}
+                aria-controls="progress-updates-list"
+                className="min-h-[36px] rounded-full border border-blue-300 bg-blue-50 px-3.5 text-[13px] font-extrabold text-blue-800"
+              >
+                {updateRows.length} update{updateRows.length === 1 ? '' : 's'} in 7 days
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowReviewList(s => !s)}
@@ -490,6 +524,26 @@ export default function TasksPage() {
                   </li>
                 );
               })}
+            </ul>
+          </section>
+        )}
+
+        {showUpdates && updateRows.length > 0 && (
+          <section id="progress-updates-list" aria-label="Progress updates from the last 7 days" className="max-h-[420px] overflow-y-auto rounded-xl border border-blue-200 bg-blue-50/60 p-4">
+            <ul className="divide-y divide-blue-100">
+              {updateRows.map(({ update, task }) => (
+                <li key={update.id}>
+                  <button type="button" onClick={() => setSelectedId(task.id)} className="flex min-h-[48px] w-full flex-wrap items-center justify-between gap-x-4 gap-y-0.5 py-2 text-left">
+                    <span className="min-w-0 flex-[1_1_260px]">
+                      <span className="block text-sm font-bold text-ink">{task.title}</span>
+                      <span className="block break-words text-[13px] text-slate-700">{update.note}</span>
+                    </span>
+                    <span className="text-[13px] text-slate-700">
+                      {employeeName(update.employee_id)} · {formatDateTime(update.created_at, system)}
+                    </span>
+                  </button>
+                </li>
+              ))}
             </ul>
           </section>
         )}
@@ -570,6 +624,7 @@ export default function TasksPage() {
           key={selectedTask.id}
           task={selectedTask}
           employee={employeeById.get(selectedTask.assigned_to)}
+          nameOf={employeeName}
           today={todayIso}
           onClose={closeDetail}
           onReview={review}

@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Modal, TextInput, ScrollView } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { nepalTodayIso } from '../lib/shift';
-import type { Employee, Task, TaskStatus } from '../types';
+import type { Employee, Task, TaskStatus, TaskUpdate } from '../types';
 import { colors } from '../theme';
 import Badge from '../components/Badge';
-import { formatAdDate } from '../lib/calendar';
+import { formatAdDate, formatDateTime } from '../lib/calendar';
+import { loadProblem } from '../lib/kpiLoad';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 
 const STATUS_TONE: Record<TaskStatus, 'good' | 'warning' | 'critical' | 'info' | 'neutral'> = {
@@ -32,8 +34,16 @@ export default function TasksScreen() {
   const [reviewingTask, setReviewingTask] = useState<Task | null>(null);
   const [reviewNote, setReviewNote] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  // The progress updates employees wrote, newest first.
+  const [updates, setUpdates] = useState<TaskUpdate[]>([]);
+  const [updatesError, setUpdatesError] = useState('');
 
   function reload() {
+    // shortcut: the newest 1000 updates (one request); page them if a company writes more than that on tasks still looked at.
+    supabase.from('task_updates').select('*').order('created_at', { ascending: false }).limit(1000).then(({ data, error }) => {
+      setUpdatesError(loadProblem('the progress updates table', error, '20261203100000_task_updates.sql'));
+      if (!error) setUpdates((data as TaskUpdate[]) ?? []);
+    });
     supabase.from('tasks').select('*').order('created_at', { ascending: false }).then(({ data }) => setTasks((data as Task[]) ?? []));
     supabase
       .from('employees')
@@ -43,7 +53,8 @@ export default function TasksScreen() {
         setEmployees(((data as Employee[]) ?? []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })))
       );
   }
-  useEffect(reload, []);
+  // Read again each time the tab is opened, so an update posted meanwhile shows.
+  useFocusEffect(useCallback(reload, []));
 
   const employeeName = (id: string) => employees.find(e => e.id === id)?.name ?? 'Unknown';
   const filtered = useMemo(() => (filter === 'All' ? tasks : tasks.filter(t => t.status === filter)), [tasks, filter]);
@@ -121,6 +132,8 @@ export default function TasksScreen() {
         </TouchableOpacity>
       </View>
 
+      {updatesError ? <Text style={styles.loadError}>{updatesError}</Text> : null}
+
       <FlatList
         data={filtered}
         keyExtractor={item => item.id}
@@ -141,6 +154,15 @@ export default function TasksScreen() {
               </View>
             </View>
             {t.description ? <Text style={styles.desc}>{t.description}</Text> : null}
+            {updates
+              .filter(u => u.task_id === t.id)
+              .reverse()
+              .map(u => (
+                <Text key={u.id} style={styles.note}>
+                  <Text style={styles.noteLabel}>Update, {formatDateTime(u.created_at, system)}: </Text>
+                  {u.note}
+                </Text>
+              ))}
             {t.work_notes ? (
               <Text style={styles.note}>
                 <Text style={styles.noteLabel}>Employee note: </Text>
@@ -283,6 +305,7 @@ const styles = StyleSheet.create({
   formLabel: { fontSize: 12, fontWeight: '600', color: colors.slate500, marginBottom: 4, marginTop: 8 },
   input: { borderWidth: 1, borderColor: colors.slate200, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 14, color: colors.ink, justifyContent: 'center' },
   errorText: { color: colors.criticalText, fontSize: 12, marginTop: 8 },
+  loadError: { color: colors.criticalText, backgroundColor: colors.criticalBg, fontSize: 12, borderRadius: 8, padding: 10, marginHorizontal: 16, marginTop: 12 },
   formActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
   cancelBtn: { paddingHorizontal: 14, paddingVertical: 10 },
   cancelBtnText: { fontSize: 13, fontWeight: '600', color: colors.slate500 },

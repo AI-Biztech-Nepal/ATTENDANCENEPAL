@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, AppState, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, AppState, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
-import type { Task } from '../types';
+import type { Task, TaskUpdate } from '../types';
 import { colors } from '../theme';
-import { formatAdDate } from '../lib/calendar';
+import { formatAdDate, formatDateTime } from '../lib/calendar';
+import { isMissingTable } from '../lib/kpiLoad';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalDateKey } from '../lib/shift';
 import { daysBetween, formatDuration, formatSlot, isOverdue, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
@@ -17,9 +18,10 @@ const DONE_SHOWN = 8;
 /** Oldest first by day and start time; a task with no day goes last, and one with a day but no time goes after that day's timed tasks. */
 const when = (t: Task) => `${t.due_date ?? '9999-12-31'}T${t.start_time ?? '99:99'}`;
 
-/** The employee's own tasks, to look at. The manager enters the work and the clock does the rest (a task starts when its time begins and is
- * done when its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is
- * coming up, and what is done. A new task is announced in the bell. Kept in step with admin-web/app/(employee)/my-tasks/page.tsx. */
+/** The employee's own tasks. The manager enters the work and the clock does the rest (a task starts when its time begins and is done when
+ * its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is coming up,
+ * and what is done. They can write a progress update on any of them, which changes nothing else. A new task is announced in the bell.
+ * Kept in step with admin-web/app/(employee)/my-tasks/page.tsx. */
 export default function MyTasksScreen() {
   const { system } = useCalendarSystem();
   const [employeeId, setEmployeeId] = useState<string | null>(null);
@@ -29,6 +31,12 @@ export default function MyTasksScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [showAllDone, setShowAllDone] = useState(false);
+  // Their progress updates, newest first. Null until read, and while the database has no table for them: the screen then offers none.
+  const [updates, setUpdates] = useState<TaskUpdate[] | null>(null);
+  const [writing, setWriting] = useState<Task | null>(null);
+  const [draft, setDraft] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -46,12 +54,15 @@ export default function MyTasksScreen() {
 
   const load = useCallback(() => {
     if (!employeeId) return;
-    Promise.resolve(supabase.from('tasks').select('*').eq('assigned_to', employeeId).order('due_date', { ascending: true })).then(({ data, error }) => {
-      if (error) setLoadError(`Could not load your tasks: ${error.message}`);
-      else {
-        setLoadError('');
-        setRawTasks((data as Task[] | null) ?? []);
-      }
+    Promise.all([
+      supabase.from('tasks').select('*').eq('assigned_to', employeeId).order('due_date', { ascending: true }),
+      // Newest first, so a very long history loses its oldest updates, never today's.
+      supabase.from('task_updates').select('*').eq('employee_id', employeeId).order('created_at', { ascending: false }),
+    ]).then(([t, u]) => {
+      if (!t.error) setRawTasks((t.data as Task[] | null) ?? []);
+      if (!u.error) setUpdates((u.data as TaskUpdate[] | null) ?? []);
+      const updatesFailed = u.error && !isMissingTable(u.error) ? `Could not load your updates: ${u.error.message}` : '';
+      setLoadError(t.error ? `Could not load your tasks: ${t.error.message}` : updatesFailed);
     });
   }, [employeeId]);
 
@@ -93,7 +104,29 @@ export default function MyTasksScreen() {
     return slot ? `${day} · ${formatSlot(slot)} · ${formatDuration(slotLength(slot))}` : `${day} · no time set yet`;
   }
 
+  function openUpdate(t: Task) {
+    setWriting(t);
+    setDraft('');
+    setPostError('');
+  }
+
+  async function post() {
+    if (!writing || !draft.trim() || posting) return;
+    setPosting(true);
+    setPostError('');
+    const { error } = await supabase.rpc('add_task_update', { p_task_id: writing.id, p_note: draft });
+    setPosting(false);
+    if (error) {
+      setPostError(`Could not post your update: ${error.message}`);
+      return;
+    }
+    setWriting(null);
+    load();
+  }
+
   function card(t: Task, kind: Kind) {
+    // Oldest first, so they read downwards.
+    const mine = (updates ?? []).filter(u => u.task_id === t.id).reverse();
     const start = slotStartMs(t);
     const end = slotEndMs(t);
     const pct = kind === 'working' && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
@@ -116,6 +149,19 @@ export default function MyTasksScreen() {
               <View style={[styles.fill, { width: `${pct}%` }]} />
             </View>
             <Text style={styles.left}>{timeLeft(left)}</Text>
+          </View>
+        ) : null}
+        {updates ? (
+          <View style={styles.updates}>
+            {mine.map(u => (
+              <View key={u.id} style={styles.update}>
+                <Text style={styles.updateText}>{u.note}</Text>
+                <Text style={styles.updateWhen}>{formatDateTime(u.created_at, system)}</Text>
+              </View>
+            ))}
+            <TouchableOpacity style={styles.addBtn} onPress={() => openUpdate(t)} accessibilityRole="button" accessibilityLabel={`Add update to ${t.title}`}>
+              <Text style={styles.moreBtnText}>Add update</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
       </View>
@@ -165,13 +211,35 @@ export default function MyTasksScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      {loadError ? <Text style={styles.error}>{loadError}</Text> : null}
-      {overdue.length > 0 && section('Overdue', overdue, 'overdue', '')}
-      {section('Working on now', working, 'working', 'Nothing in progress right now.')}
-      {section('Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
-      {section('Done', done, 'done', 'No finished tasks yet.', showAllDone ? done : done.slice(0, DONE_SHOWN))}
-    </ScrollView>
+    <>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        {loadError ? <Text style={styles.error}>{loadError}</Text> : null}
+        {overdue.length > 0 && section('Overdue', overdue, 'overdue', '')}
+        {section('Working on now', working, 'working', 'Nothing in progress right now.')}
+        {section('Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
+        {section('Done', done, 'done', 'No finished tasks yet.', showAllDone ? done : done.slice(0, DONE_SHOWN))}
+      </ScrollView>
+      <Modal visible={!!writing} transparent animationType="fade" onRequestClose={() => setWriting(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <Text style={styles.sheetTitle} accessibilityRole="header">
+              Progress update
+            </Text>
+            <Text style={styles.meta}>{writing?.title}</Text>
+            <TextInput style={styles.input} value={draft} onChangeText={setDraft} multiline autoFocus maxLength={500} accessibilityLabel="Your update" placeholder="Your update" placeholderTextColor={colors.slate400} />
+            {postError ? <Text style={[styles.error, { marginTop: 10, marginBottom: 0 }]}>{postError}</Text> : null}
+            <View style={styles.sheetActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setWriting(null)} accessibilityRole="button">
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.postBtn, (posting || !draft.trim()) && { opacity: 0.6 }]} onPress={post} disabled={posting || !draft.trim()} accessibilityRole="button">
+                <Text style={styles.postText}>{posting ? 'Posting…' : 'Post update'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
   );
 }
 
@@ -200,4 +268,18 @@ const styles = StyleSheet.create({
   empty: { textAlign: 'center', fontSize: 13, color: colors.slate500 },
   moreBtn: { minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.slate200, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   moreBtnText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  updates: { marginTop: 10, gap: 8 },
+  update: { backgroundColor: colors.slate50, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  updateText: { fontSize: 13, color: colors.ink, lineHeight: 18 },
+  updateWhen: { fontSize: 11, color: colors.slate500, marginTop: 3 },
+  addBtn: { alignSelf: 'flex-start', minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: colors.slate200, paddingHorizontal: 14, justifyContent: 'center' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', padding: 20 },
+  sheet: { backgroundColor: colors.white, borderRadius: 16, padding: 20 },
+  sheetTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
+  input: { borderWidth: 1, borderColor: colors.slate200, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.ink, minHeight: 96, textAlignVertical: 'top', marginTop: 12 },
+  sheetActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 16 },
+  cancelBtn: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
+  cancelText: { fontSize: 13, fontWeight: '600', color: colors.slate500 },
+  postBtn: { minHeight: 44, backgroundColor: colors.accent, borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
+  postText: { color: colors.white, fontSize: 13, fontWeight: '700' },
 });

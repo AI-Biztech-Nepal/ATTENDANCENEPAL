@@ -4,12 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import { PageBody } from '@/components/employee/parts';
+import FormDialog from '@/components/employee/FormDialog';
+import UpdateList, { UPDATE_MAX } from '@/components/tasks/UpdateList';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { nepalDateKey } from '@/lib/shift';
 import { daysBetween, formatDuration, formatSlot, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
 import { bucketOf } from '@/lib/taskReport';
-import type { Task } from '@/lib/types';
+import { isMissingTable } from '@/lib/kpiLoad';
+import type { Task, TaskUpdate } from '@/lib/types';
 
 /** How many finished tasks are listed before "Show all". */
 const DONE_SHOWN = 8;
@@ -27,9 +30,9 @@ function timeLeft(minutes: number): string {
   return m === 0 ? `${h} h left` : `${h} h ${m} min left`;
 }
 
-/** The employee's own tasks, to look at. The manager enters the work and the clock does the rest (a task starts when its time begins and is
- * done when its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is
- * coming up, and what is done. A new task is announced in the bell. */
+/** The employee's own tasks. The manager enters the work and the clock does the rest (a task starts when its time begins and is done when
+ * its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is coming up,
+ * and what is done. They can write a progress update on any of them, which changes nothing else. A new task is announced in the bell. */
 export default function MyTasksPage() {
   usePageTitle('My Tasks');
   const { system } = useCalendarSystem();
@@ -40,6 +43,14 @@ export default function MyTasksPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [showAllDone, setShowAllDone] = useState(false);
+  // Their progress updates, newest first. Null until read, and while the database has no table for them: the page then offers none.
+  const [updates, setUpdates] = useState<TaskUpdate[] | null>(null);
+  const [writing, setWriting] = useState<Task | null>(null);
+  const [draft, setDraft] = useState('');
+  const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState('');
+  // Goes up after an update is posted, so the lists are read again.
+  const [posted, setPosted] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -61,13 +72,16 @@ export default function MyTasksPage() {
     if (!employeeId) return;
     let active = true;
     const load = () => {
-      Promise.resolve(supabase.from('tasks').select('*').eq('assigned_to', employeeId).order('due_date', { ascending: true })).then(({ data, error }) => {
+      Promise.all([
+        supabase.from('tasks').select('*').eq('assigned_to', employeeId).order('due_date', { ascending: true }),
+        // Newest first, so a very long history loses its oldest updates, never today's.
+        supabase.from('task_updates').select('*').eq('employee_id', employeeId).order('created_at', { ascending: false }),
+      ]).then(([t, u]) => {
         if (!active) return;
-        if (error) setLoadError(`Could not load your tasks: ${error.message}`);
-        else {
-          setLoadError('');
-          setRawTasks((data as Task[] | null) ?? []);
-        }
+        if (!t.error) setRawTasks((t.data as Task[] | null) ?? []);
+        if (!u.error) setUpdates((u.data as TaskUpdate[] | null) ?? []);
+        const updatesFailed = u.error && !isMissingTable(u.error) ? `Could not load your updates: ${u.error.message}` : '';
+        setLoadError(t.error ? `Could not load your tasks: ${t.error.message}` : updatesFailed);
       });
     };
     load();
@@ -81,7 +95,7 @@ export default function MyTasksPage() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [employeeId]);
+  }, [employeeId, posted]);
 
   // The clock moves once a minute: a task that begins moves to "working on now", one whose time ends moves to "done".
   useEffect(() => {
@@ -109,7 +123,30 @@ export default function MyTasksPage() {
     return slot ? `${day} · ${formatSlot(slot)} · ${formatDuration(slotLength(slot))}` : `${day} · no time set yet`;
   }
 
+  function openUpdate(t: Task) {
+    setWriting(t);
+    setDraft('');
+    setPostError('');
+  }
+
+  async function post(e: React.FormEvent) {
+    e.preventDefault();
+    if (!writing || !draft.trim() || posting) return;
+    setPosting(true);
+    setPostError('');
+    const { error } = await supabase.rpc('add_task_update', { p_task_id: writing.id, p_note: draft });
+    setPosting(false);
+    if (error) {
+      setPostError(`Could not post your update: ${error.message}`);
+      return;
+    }
+    setWriting(null);
+    setPosted(n => n + 1);
+  }
+
   function card(t: Task, kind: Kind) {
+    // Oldest first, so they read downwards.
+    const mine = (updates ?? []).filter(u => u.task_id === t.id).reverse();
     const start = slotStartMs(t);
     const end = slotEndMs(t);
     const pct = kind === 'working' && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
@@ -139,6 +176,18 @@ export default function MyTasksPage() {
               <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
             </div>
             <p className="mt-1 text-xs font-semibold text-slate-600">{timeLeft(left)}</p>
+          </div>
+        )}
+        {updates && (
+          <div className="mt-3 grid justify-items-start gap-2">
+            {mine.length > 0 && (
+              <div className="w-full">
+                <UpdateList updates={mine} />
+              </div>
+            )}
+            <button type="button" onClick={() => openUpdate(t)} aria-label={`Add update to ${t.title}`} className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50">
+              Add update
+            </button>
           </div>
         )}
       </li>
@@ -187,6 +236,14 @@ export default function MyTasksPage() {
         {section('tasks-upcoming', 'Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
         {section('tasks-done', 'Done', done, 'done', 'No finished tasks yet.', doneShown)}
       </div>
+      {writing && (
+        <FormDialog title="Progress update" note={writing.title} onSubmit={post} onClose={() => setWriting(null)} saving={posting} savingLabel="Posting…" submitLabel="Post update" submitDisabled={!draft.trim()} error={postError}>
+          <label htmlFor="task-update" className="mb-1.5 block text-sm font-semibold text-ink">
+            Your update
+          </label>
+          <textarea id="task-update" autoFocus rows={4} maxLength={UPDATE_MAX} value={draft} onChange={e => setDraft(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-ink" />
+        </FormDialog>
+      )}
     </PageBody>
   );
 }

@@ -68,6 +68,7 @@ export const TABLES: Record<string, [Area, string]> = {
   company_holidays: ['shifts', 'a holiday'],
   tasks: ['tasks', 'a task'],
   task_time_logs: ['tasks', 'a task timer'],
+  task_updates: ['tasks', 'a progress update'],
   point_redemptions: ['tasks', 'a points request'],
   customer_feedback: ['feedback', 'a customer form'],
   customer_feedback_guests: ['feedback', 'the guest details'],

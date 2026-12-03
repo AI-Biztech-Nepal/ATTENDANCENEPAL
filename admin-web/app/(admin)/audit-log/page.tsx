@@ -327,6 +327,8 @@ function useNames(enabled: boolean) {
       const [logins, ...lists] = await Promise.all([
         all<{ id: string; full_name: string | null; employee_id: string | null }>('profiles', 'id, full_name, employee_id'),
         ...NAMED.map(t => all<{ id: string; name: string }>(t, 'id, name')),
+        // A task goes by its title.
+        all<{ id: string; name: string }>('tasks', 'id, name:title'),
       ]);
       const names = new Map<string, string>(lists.flatMap(l => (l.rows as { id: string; name: string }[]).map(r => [r.id, r.name] as [string, string])));
       for (const p of logins.rows as { id: string; full_name: string | null; employee_id: string | null }[]) {
