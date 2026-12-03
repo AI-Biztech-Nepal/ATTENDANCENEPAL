@@ -15,6 +15,7 @@ import { useKpiSettings } from '@/lib/useKpiSettings';
 import { useOwnKpis } from '@/lib/useOwnKpis';
 import { useFormSetup } from '@/lib/useFormSetup';
 import { AddRoleDialog } from '@/components/kpi/RoleDialogs';
+import ReadyRoles from '@/components/kpi/ReadyRoles';
 import { ENTRY_TH } from '@/components/kpi/EntryParts';
 
 const PRIMARY = 'inline-flex min-h-[44px] items-center rounded-[10px] bg-teal-700 px-5 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-60';
@@ -32,7 +33,25 @@ export default function KpiRolesPage() {
   const forms = useFormSetup();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
+  // What "Add ready-made spa roles" last did. After it the KPI data setup is read again (a form may have been switched on).
+  const [added, setAdded] = useState({ notice: '', error: '' });
   const ready = !!data && loaded && own.loaded && !forms.loading;
+  const readyMade = (className: string) =>
+    ready && (
+      <ReadyRoles
+        data={data}
+        setup={forms.setup}
+        settings={settings}
+        className={className}
+        onDone={(notice, error) => {
+          setAdded({ notice, error });
+          if (notice || error) {
+            reload();
+            forms.reload();
+          }
+        }}
+      />
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -41,11 +60,24 @@ export default function KpiRolesPage() {
           ‹ KPIs
         </Link>
         {ready && data.isAdmin && !data.error && data.roles.length > 0 && (
-          <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
-            Add a role
-          </button>
+          <div className="flex flex-wrap gap-3">
+            {readyMade(OUTLINE)}
+            <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
+              Add a role
+            </button>
+          </div>
         )}
       </div>
+      {added.notice && (
+        <p role="status" className="m-0 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800">
+          {added.notice}
+        </p>
+      )}
+      {added.error && (
+        <p role="alert" className="m-0 rounded-xl border border-critical/30 bg-critical-bg px-4 py-3 text-sm font-semibold text-critical-text">
+          {added.error}
+        </p>
+      )}
 
       {!ready ? (
         <p className="m-0 text-sm text-slate-600">Loading…</p>
@@ -58,7 +90,7 @@ export default function KpiRolesPage() {
           Only an admin can change roles and targets.
         </p>
       ) : data.roles.length === 0 ? (
-        <NoRoles data={data} onAddOne={() => setAdding(true)} onMade={reload} />
+        <NoRoles data={data} onAddOne={() => setAdding(true)} onMade={reload} readyMade={readyMade(OUTLINE)} />
       ) : (
         <RoleList data={data} kpiIds={new Set(catalogue(settings, own.kpis, { setup: forms.setup, checklists: data.checklists }).map(k => k.id))} />
       )}
@@ -71,7 +103,7 @@ export default function KpiRolesPage() {
 }
 
 /** Before the first role: the job titles there are, and one click to make a role of each. */
-function NoRoles({ data, onAddOne, onMade }: { data: RoleSetup; onAddOne: () => void; onMade: () => void }) {
+function NoRoles({ data, onAddOne, onMade, readyMade }: { data: RoleSetup; onAddOne: () => void; onMade: () => void; readyMade: React.ReactNode }) {
   const titles = jobTitles(data.people);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -129,6 +161,7 @@ function NoRoles({ data, onAddOne, onMade }: { data: RoleSetup; onAddOne: () => 
         <button type="button" onClick={onAddOne} className={OUTLINE}>
           Add one role
         </button>
+        {readyMade}
       </div>
     </section>
   );
