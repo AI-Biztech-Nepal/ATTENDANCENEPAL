@@ -20,8 +20,7 @@ import { usePersonTasks } from '@/lib/useTaskKpi';
 import { usePersonFeedback } from '@/lib/useFeedbackKpi';
 import { useMyColleagues, useMyEmployeeId, useMyRebooking } from '@/lib/useMyKpi';
 import { useFormValues, useKpiTargets } from '@/lib/useKpiRoles';
-import { useMonthFor } from '@/lib/useKpiMonths';
-import { formatAdDate } from '@/lib/calendar';
+import { monthShown, notShownText, useMonthFor } from '@/lib/useKpiMonths';
 import PublishedFigures from '@/components/kpi/PublishedFigures';
 import { PageBody } from '@/components/employee/parts';
 import LoadProblems from '@/components/kpi/LoadProblems';
@@ -91,7 +90,7 @@ function MyKpis({ employeeId }: { employeeId: string }) {
   // The KPIs of the role that come from the KPI data forms.
   const formKpis = useMemo(() => targets.items.map(i => i.kpi).filter(isFormKpi), [targets.items]);
   const formData = useFormValues(employeeId, { start, end }, previous, formKpis.length > 0);
-  // Once the company publishes months, a month shows only when published, and then exactly as published.
+  // A month shows only once HR has published it, and then exactly as published.
   const month = useMonthFor(employeeId, start, end);
   const live = month.loaded && month.state === 'live' && !month.error;
   const group = (id: KpiGroupId) => groups.find(g => g.id === id);
@@ -132,13 +131,9 @@ function MyKpis({ employeeId }: { employeeId: string }) {
         <LoadProblems problems={live ? problemsOf(serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error) : problemsOf(month.error)} />
 
         {month.loaded && month.state === 'published' && <PublishedFigures figures={month.figures} mine />}
-        {month.loaded && (month.state === 'unpublished' || month.state === 'reopened' || month.state === 'other') && (
+        {month.loaded && !monthShown(month) && !month.error && (
           <p role="status" className="m-0 rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm font-semibold text-slate-700 shadow-sm">
-            {month.state === 'unpublished'
-              ? `${label} is not published yet.`
-              : month.state === 'reopened'
-                ? `${label} is being corrected. It shows again once it is published.`
-                : `Published as ${formatAdDate(month.monthStart, system)} to ${formatAdDate(month.monthEnd, system)}. Switch the calendar to ${system === 'AD' ? 'BS' : 'AD'} to see it.`}
+            {notShownText(month, label, system)}
           </p>
         )}
         {/* Waits for the role, so that cards it leaves out do not flash up first. */}

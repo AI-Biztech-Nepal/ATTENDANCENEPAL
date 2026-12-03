@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../../theme';
 import { buildMonth, formatAdDate, formatDateTime, monthDateRange, stepAnchor, type CalendarAnchor } from '../../lib/calendar';
-import { useMonthFor } from '../../lib/useMonthFor';
+import { monthShown, notShownText, useMonthFor } from '../../lib/useMonthFor';
 import PublishedFigures from './PublishedFigures';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
 import { otherCalendarSpan, visibleGroups, type KpiGroupId } from '../../lib/kpi';
@@ -83,7 +83,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
   const rebookingAdmin = usePersonRebooking(employeeId, { start, end }, previous, on('rebooking') && begun && !mine);
   const rebookingMine = useMyRebooking(employeeId, { start, end }, previous, on('rebooking') && begun && mine);
   const rebookingData = mine ? rebookingMine : rebookingAdmin;
-  // Once the company publishes months, the employee sees a month only when published, and then exactly as published.
+  // The employee sees a month only once HR has published it, and then exactly as published.
   // An admin sees a published month as published too (locked), with the current calculation a tap away.
   const month = useMonthFor(employeeId, start, end);
   const [currentFor, setCurrentFor] = useState('');
@@ -149,17 +149,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
 
         {!month.loaded && <Message title="Loading…" />}
         {frozen && <PublishedFigures figures={month.figures} mine={mine} />}
-        {mine && month.loaded && (month.state === 'unpublished' || month.state === 'reopened' || month.state === 'other') && (
-          <Message
-            title={
-              month.state === 'unpublished'
-                ? `${label} is not published yet.`
-                : month.state === 'reopened'
-                  ? `${label} is being corrected. It shows again once it is published.`
-                  : `Published as ${formatAdDate(month.monthStart, system)} to ${formatAdDate(month.monthEnd, system)}. Switch the calendar to ${system === 'AD' ? 'BS' : 'AD'} to see it.`
-            }
-          />
-        )}
+        {mine && month.loaded && !monthShown(month) && !month.error && <Message title={notShownText(month, label, system)} />}
 
         {live && attendance && (
           <AttendanceCard

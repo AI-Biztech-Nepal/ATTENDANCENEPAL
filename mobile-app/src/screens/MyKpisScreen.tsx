@@ -5,8 +5,10 @@ import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { otherCalendarSpan } from '../lib/kpi';
 import { useFeedbackGiving, useMyCustomerForms, useMyFeedback } from '../lib/useFeedback';
 import { useMyEmployeeId } from '../lib/useMyKpi';
+import { monthShown, notShownText, useMonthFor } from '../lib/useMonthFor';
+import { problemsOf } from '../lib/kpiLoad';
 import { colors } from '../theme';
-import { Button, Message, MonthStepper, Page, Segmented, SLATE } from '../components/kpi/KpiUi';
+import { Button, LoadProblems, Message, MonthStepper, Page, Segmented, SLATE } from '../components/kpi/KpiUi';
 import PersonKpis from '../components/kpi/PersonKpis';
 import { CustomerFormsReport, FeedbackReport } from '../components/kpi/FeedbackReport';
 import GiveFeedbackSheet from '../components/kpi/GiveFeedbackSheet';
@@ -60,7 +62,8 @@ export default function MyKpisScreen() {
   );
 }
 
-/** What colleagues said about the person, with who gave each piece and a "Give feedback" button, and the customer forms typed in about them (read only). */
+/** What colleagues said about the person, with who gave each piece and a "Give feedback" button, and the customer forms typed in about them (read
+ * only). What was said in a month is read once HR has published the month (the database holds the same rule); giving feedback never waits. */
 function MyFeedback({ employeeId, anchor, onAnchor }: { employeeId: string; anchor: ReturnType<typeof todayAnchor>; onAnchor: (a: ReturnType<typeof todayAnchor>) => void }) {
   const { system } = useCalendarSystem();
   const { start, end } = useMemo(() => monthDateRange(system, anchor), [system, anchor]);
@@ -73,18 +76,23 @@ function MyFeedback({ employeeId, anchor, onAnchor }: { employeeId: string; anch
   const mine = useMyFeedback(start, end, refresh);
   const forms = useMyCustomerForms(employeeId, start, end, refresh);
   const giving = useFeedbackGiving();
+  const month = useMonthFor(employeeId, start, end);
+  const shown = monthShown(month);
+  const giveButton = <Button label="Give feedback" onPress={() => setFormOpen(true)} disabled={giving.loading || !!giving.error} />;
 
   return (
     <>
       <MonthStepper label={label} subtitle={otherSpan} onPrevious={() => onAnchor(stepAnchor(system, anchor, -1))} onNext={() => onAnchor(stepAnchor(system, anchor, 1))} />
 
-      <FeedbackReport
-        title="Feedback from colleagues"
-        periodLabel={label}
-        read={mine}
-        subject={{ you: true, name: 'you' }}
-        actions={<Button label="Give feedback" onPress={() => setFormOpen(true)} disabled={giving.loading || !!giving.error} />}
-      />
+      {shown ? (
+        <FeedbackReport title="Feedback from colleagues" periodLabel={label} read={mine} subject={{ you: true, name: 'you' }} actions={giveButton} />
+      ) : (
+        <>
+          <LoadProblems problems={problemsOf(month.error)} />
+          {!month.error && <Message title={month.loaded ? notShownText(month, label, system) : 'Loading…'} />}
+          {giveButton}
+        </>
+      )}
 
       {giving.error ? (
         <Text accessibilityRole="alert" style={{ fontSize: 14, fontWeight: '700', color: colors.criticalText }}>
@@ -97,9 +105,11 @@ function MyFeedback({ employeeId, anchor, onAnchor }: { employeeId: string; anch
         </Text>
       ) : null}
 
-      <GuestHistoryProvider>
-        <CustomerFormsReport periodLabel={label} forms={forms.forms} loading={forms.loading} error={forms.error} namesError={forms.namesError} />
-      </GuestHistoryProvider>
+      {shown && (
+        <GuestHistoryProvider>
+          <CustomerFormsReport periodLabel={label} forms={forms.forms} loading={forms.loading} error={forms.error} namesError={forms.namesError} />
+        </GuestHistoryProvider>
+      )}
 
       {formOpen && (
         <GiveFeedbackSheet

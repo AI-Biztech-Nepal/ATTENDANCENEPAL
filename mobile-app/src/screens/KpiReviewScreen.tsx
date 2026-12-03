@@ -54,7 +54,6 @@ export default function KpiReviewScreen({ route, navigation }: any) {
           end={end}
           label={label}
           standing={standing}
-          gated={months.months.some(m => m.period_start <= end)}
           reload={months.reload}
           navigation={navigation}
         />
@@ -75,13 +74,11 @@ function askToPublish(title: string, message: string): Promise<boolean> {
   });
 }
 
-function ReviewMonth({ start, end, label, standing, gated, reload, navigation }: {
+function ReviewMonth({ start, end, label, standing, reload, navigation }: {
   start: string;
   end: string;
   label: string;
   standing: ReturnType<typeof monthStanding>;
-  /** The company had started publishing by this month, so employees do not see it until it is published. */
-  gated: boolean;
   reload: () => void;
   navigation: Nav;
 }) {
@@ -147,9 +144,7 @@ function ReviewMonth({ start, end, label, standing, gated, reload, navigation }:
           ? `${day(standing.month.period_start)} to ${day(standing.month.period_end)} is published. Switch the calendar to open it.`
           : !over
             ? `This month is still running. It can be published after ${day(end)}.`
-            : gated
-              ? 'Employees do not see it until it is published.'
-              : 'Employees still see live figures. After the first publish, they see each month only once it is published.';
+            : 'Employees do not see it until it is published.';
 
   return (
     <>

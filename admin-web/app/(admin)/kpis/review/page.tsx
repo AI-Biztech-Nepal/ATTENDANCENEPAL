@@ -70,19 +70,17 @@ function Review() {
         </p>
       ) : (
         // A new month starts afresh: no half-typed reason or old message carries over.
-        <ReviewMonth key={`${start}|${end}`} start={start} end={end} label={label} standing={standing} gated={months.months.some(m => m.period_start <= end)} reload={months.reload} />
+        <ReviewMonth key={`${start}|${end}`} start={start} end={end} label={label} standing={standing} reload={months.reload} />
       )}
     </div>
   );
 }
 
-function ReviewMonth({ start, end, label, standing, gated, reload }: {
+function ReviewMonth({ start, end, label, standing, reload }: {
   start: string;
   end: string;
   label: string;
   standing: ReturnType<typeof monthStanding>;
-  /** The company had started publishing by this month, so employees do not see it until it is published. */
-  gated: boolean;
   reload: () => void;
 }) {
   const { system } = useCalendarSystem();
@@ -157,9 +155,7 @@ function ReviewMonth({ start, end, label, standing, gated, reload }: {
                     ? `${day(standing.month.period_start)} to ${day(standing.month.period_end)} is published. Switch the calendar to open it.`
                     : !over
                       ? `This month is still running. It can be published after ${day(end)}.`
-                      : gated
-                        ? 'Employees do not see it until it is published.'
-                        : 'Employees still see live figures. After the first publish, they see each month only once it is published.'}
+                      : 'Employees do not see it until it is published.'}
             </p>
           </div>
           {(standing.kind === 'open' || standing.kind === 'reopened') && over && (
