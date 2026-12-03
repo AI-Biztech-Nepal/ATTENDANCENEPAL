@@ -5,6 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../../theme';
 import { lowerFirst, type Change } from '../../lib/compareKpi';
 import type { ReportKind } from '../../lib/reportKpi';
+import { useCalendarSystem } from '../../lib/CalendarSystemContext';
+import { latestDay, originText } from '../../lib/kpiUpdated';
+import type { Origin } from '../../lib/useKpiUpdated';
 
 // The small parts every KPI screen is built from: the same ones the website draws with Tailwind (admin-web/components/kpi/EmployeeKpiCards.tsx,
 // MonthStepper.tsx, ReportDialog.tsx), made for a phone: one column, big tap targets, pop-ups that rise from the bottom.
@@ -31,6 +34,10 @@ const CardModeContext = createContext<CardMode>({ mine: false });
 export const CardModeProvider = CardModeContext.Provider;
 export const useCardMode = () => useContext(CardModeContext);
 
+/** Where each KPI's numbers come from and when that data last changed (lib/useKpiUpdated). Without them the cards do not say. */
+const OriginsContext = createContext<Map<string, Origin> | null>(null);
+export const OriginsProvider = OriginsContext.Provider;
+
 /** A small outlined button under a card, with an arrow ("See your forms") or a plus ("Type in a form"). */
 export function CardLink({ onPress, children, plus = false }: { onPress: () => void; children: string; plus?: boolean }) {
   return (
@@ -48,9 +55,11 @@ export function CardLink({ onPress, children, plus = false }: { onPress: () => v
  * `action` is a button of its own under the card's body ("Type in a form"): it sits outside the tappable card, so it is never a button inside
  * a button, and tapping it does only what it says.
  */
-export function Card({ eyebrow, name, footer, children, action, report, reportable = true }: {
+export function Card({ eyebrow, name, kpis = [], footer, children, action, report, reportable = true }: {
   eyebrow: string;
   name: string;
+  /** The KPIs the card shows, for its line saying where the numbers come from. */
+  kpis?: string[];
   footer?: React.ReactNode;
   children: React.ReactNode;
   action?: React.ReactNode;
@@ -68,7 +77,17 @@ export function Card({ eyebrow, name, footer, children, action, report, reportab
       <View style={s.cardBody}>{children}</View>
     </>
   );
-  const foot = footer ? <View style={s.cardFooter}>{typeof footer === 'string' ? <Text style={s.footerText}>{footer}</Text> : footer}</View> : null;
+  const { system } = useCalendarSystem();
+  const origins = useContext(OriginsContext);
+  const found = kpis.flatMap(k => origins?.get(k) ?? []);
+  const origin = found.length ? originText(found[0].from, latestDay(found.map(o => o.updated)), system) : '';
+  const foot =
+    footer || origin ? (
+      <View style={s.cardFooter}>
+        {typeof footer === 'string' ? <Text style={s.footerText}>{footer}</Text> : footer}
+        {origin ? <Text style={[s.footerText, footer ? { marginTop: 6 } : null]}>{origin}</Text> : null}
+      </View>
+    ) : null;
   if (!open) {
     return (
       <View accessibilityLabel={name} style={s.card}>

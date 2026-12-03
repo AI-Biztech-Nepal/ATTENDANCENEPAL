@@ -224,6 +224,11 @@ function formCatalogue(settings: KpiSettings, { setup, checklists }: FormChoices
   ];
 }
 
+/** Where a KPI's numbers come from, in the company's own words. A checklist missing from `kpis` is on the checklists' form. */
+export function sourceOf(kpi: string, kpis: CatalogueKpi[], setup: FormSetup | null): string {
+  return kpis.find(k => k.id === kpi)?.from ?? (isCheckKpi(kpi) ? (setup?.forms.audits.name ?? template('general').forms.audits.name) : '');
+}
+
 // ---------------------------------------------------------------------------
 // Targets as typed
 // ---------------------------------------------------------------------------
@@ -298,7 +303,7 @@ export const kindOf = (kpi: string): KpiKind =>
 
 /** One form KPI's month from the database: the figure, the counts behind it, and whose it is ('company': the branch's,
  * where there are no branches). */
-export type FormValue = { value: number | null; num: number | null; den: number | null; counted: 'person' | 'branch' | 'company'; label: string };
+export type FormValue = { value: number | null; num: number | null; den: number | null; counted: 'person' | 'branch' | 'company'; label: string; updated?: string };
 
 /** The figure and what follows it: "82%", "12 minutes", "1.5 days". */
 export function formFigure(kpi: string, value: number): { big: string; unit: string } {

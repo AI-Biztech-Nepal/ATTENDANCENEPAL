@@ -14,6 +14,7 @@ import { COLLEAGUE_KPIS } from './colleagueKpi';
 import { isKpiOn } from './kpiSettings';
 import { catalogue, isFormKpi } from './kpiRoles';
 import { buildFigures, monthItems, roleOn, type Figure } from './kpiPublish';
+import { useUpdatedDays } from './useKpiUpdated';
 import { problemsOf } from './kpiLoad';
 import type { Employee } from '../types';
 
@@ -49,9 +50,10 @@ export function useMonthReview(start: string, end: string): { loading: boolean; 
   const ready = !overview.loading && loaded && own.loaded && !!setup && !forms.loading;
   const formIds = people.filter(p => p.items.some(i => isFormKpi(i.kpi))).map(p => p.employee.id);
   const formValues = useAllFormValues(formIds, { start, end }, ready && formIds.length > 0);
+  const updated = useUpdatedDays(people.flatMap(p => p.items.map(i => i.kpi)), start, end, ready);
 
-  const loading = !ready || tasks.loading || rebooking.loading || feedback.loading || colleagues.loading || typed.loading || formValues.loading;
-  const problems = problemsOf(overview.error, overview.problem, own.error, setup && !setup.missing ? setup.error : '', tasks.error, rebooking.error, feedback.error, colleagues.error, typed.error, formValues.error);
+  const loading = !ready || tasks.loading || rebooking.loading || feedback.loading || colleagues.loading || typed.loading || formValues.loading || updated.loading;
+  const problems = problemsOf(overview.error, overview.problem, own.error, setup && !setup.missing ? setup.error : '', tasks.error, rebooking.error, feedback.error, colleagues.error, typed.error, formValues.error, updated.error);
   const rows: ReviewRow[] = loading
     ? []
     : people.map(p => {
@@ -70,6 +72,7 @@ export function useMonthReview(start: string, end: string): { loading: boolean; 
           colleagues: colleagues.bySubject?.get(id),
           own: mine,
           forms: formValues.byEmployee.get(id) ?? new Map(),
+          updated: updated.days.get(id),
         };
         return { employee: p.employee, role: p.role, figures: buildFigures(p.items, kpis, data, settings) };
       });

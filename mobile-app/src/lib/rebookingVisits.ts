@@ -58,9 +58,9 @@ export async function readVisits(q: { from: string; to?: string; employeeId?: st
   const refs = q.keys?.filter(k => k.startsWith(LOG)).map(k => k.slice(LOG.length));
   if (!q.to || from <= q.to) {
     for (const chunk of refs ? chunks(refs) : [null]) {
-      const got = await fetchAllChecked<{ id: string; employee_id: string; customer_ref: string; session_date: string }>(
+      const got = await fetchAllChecked<{ id: string; employee_id: string; customer_ref: string; session_date: string; updated_at: string | null }>(
         (a, b) => {
-          let query = supabase.from('kpi_sessions').select('id, employee_id, customer_ref, session_date').gte('session_date', from);
+          let query = supabase.from('kpi_sessions').select('id, employee_id, customer_ref, session_date, updated_at').gte('session_date', from);
           if (q.to) query = query.lte('session_date', q.to);
           if (q.employeeId) query = query.eq('employee_id', q.employeeId);
           if (chunk) query = query.in('customer_ref', chunk);
@@ -70,7 +70,7 @@ export async function readVisits(q: { from: string; to?: string; employeeId?: st
         LOG_MIGRATION
       );
       if (got.error) return { visits: [], error: got.error };
-      visits.push(...got.rows.map(r => ({ id: r.id, employee_id: r.employee_id, customer_key: `${LOG}${r.customer_ref}`, performed_on: r.session_date, customer_ref: r.customer_ref })));
+      visits.push(...got.rows.map(r => ({ id: r.id, employee_id: r.employee_id, customer_key: `${LOG}${r.customer_ref}`, performed_on: r.session_date, customer_ref: r.customer_ref, updated_at: r.updated_at })));
     }
   }
   return { visits, error: '' };

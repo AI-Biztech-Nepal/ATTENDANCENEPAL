@@ -23,13 +23,14 @@ import { useOwnKpis } from '@/lib/useOwnKpis';
 import { usePersonOwn } from '@/lib/useOwnKpiValues';
 import { useFormValues, useIsAdmin, useKpiTargets } from '@/lib/useKpiRoles';
 import { useMonthFor } from '@/lib/useKpiMonths';
+import { usePersonOrigins } from '@/lib/useKpiUpdated';
 import { formatAdDate, formatDateTime } from '@/lib/calendar';
 import PublishedFigures from '@/components/kpi/PublishedFigures';
 import Link from 'next/link';
 import Avatar from '@/components/Avatar';
 import LoadProblems from '@/components/kpi/LoadProblems';
 import MonthStepper from '@/components/kpi/MonthStepper';
-import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, FormKpiCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
+import { AttendanceCard, CardModeProvider, ColleagueCard, FeedbackCard, FormKpiCard, NpsCard, OwnKpiCard, OriginsProvider, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from '@/components/kpi/EmployeeKpiCards';
 import KpiReportDialog from '@/components/kpi/KpiReports';
 import type { ReportKind } from '@/lib/reportKpi';
 
@@ -109,6 +110,8 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
   const colleagueData = usePersonColleagues(employeeId, { start, end }, previous, COLLEAGUE_KPIS.some(on) && start <= today);
   const ownData = usePersonOwn(employeeId, ownIds, { start, end }, previous, ownIds.length > 0 && start <= today);
   const rebookingData = usePersonRebooking(employeeId, { start, end }, previous, on('rebooking') && start <= today);
+  // Under each card: where its numbers come from, and when that data was last entered or changed.
+  const sources = usePersonOrigins(employeeId, { start, end }, settings, own, formKpis, formData.current, loaded && targets.loaded && month.loaded && !frozen && start <= today);
 
   if (notFound || error) {
     return (
@@ -176,13 +179,14 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
       )}
 
       {/* A table that is missing or a refused read is said out loud, so a dash never hides a number that could not be read. */}
-      <LoadProblems problems={problemsOf(month.error, serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error)} />
+      <LoadProblems problems={problemsOf(month.error, serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error, sources.error)} />
 
       {/* Waits for the role, so that cards it leaves out do not flash up first. */}
       {(!targets.loaded || !month.loaded) && <p className="m-0 text-sm text-slate-600">Loading…</p>}
       {month.loaded && frozen && <PublishedFigures figures={month.figures} mine={false} />}
       {targets.loaded && month.loaded && !frozen && groups.length === 0 && formKpis.length === 0 && <p className="m-0 text-sm text-slate-600">No KPIs to show.</p>}
       <TargetsProvider value={plan}>
+      <OriginsProvider value={sources.origins}>
       {targets.loaded && month.loaded && !frozen && (
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         {attendance && (
@@ -272,6 +276,7 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
         ))}
       </div>
       )}
+      </OriginsProvider>
       </TargetsProvider>
 
       {report && employee && (

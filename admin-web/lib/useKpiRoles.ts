@@ -112,11 +112,11 @@ export function useKpiTargets(employeeId: string, on: string): PersonTargets {
 
 export type FormValues = { loading: boolean; current: Map<string, FormValue>; previous: Map<string, FormValue>; error: string };
 
-export type ValueRow = { kpi: string; label: string | null; value: number | string | null; num: number | string | null; den: number | string | null; counted: FormValue['counted'] };
+export type ValueRow = { kpi: string; label: string | null; value: number | string | null; num: number | string | null; den: number | string | null; counted: FormValue['counted']; updated?: string | null };
 
 export const byKpi = (rows: ValueRow[] | null) => {
   const number = (v: number | string | null) => (v == null ? null : Number(v));
-  return new Map((rows ?? []).map(r => [r.kpi, { value: number(r.value), num: number(r.num), den: number(r.den), counted: r.counted, label: r.label ?? '' }]));
+  return new Map((rows ?? []).map(r => [r.kpi, { value: number(r.value), num: number(r.num), den: number(r.den), counted: r.counted, label: r.label ?? '', updated: r.updated ?? '' }]));
 };
 
 /**

@@ -21,6 +21,9 @@ import type { PersonRebooking } from '@/lib/useRebookingKpi';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 import { Bars, KPI_COLORS, Pie, Ring } from './KpiCharts';
 import type { ReportKind } from '@/lib/reportKpi';
+import { useCalendarSystem } from '@/lib/calendarSystem';
+import { latestDay, originText } from '@/lib/kpiUpdated';
+import type { Origin } from '@/lib/useKpiUpdated';
 
 const dayCount = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
@@ -47,6 +50,10 @@ const useCardMode = () => useContext(CardModeContext);
 /** The targets of the person's role, by KPI (lib/kpiRoles). Without them the cards say nothing about targets. */
 const TargetsContext = createContext<Map<string, PlanItem> | null>(null);
 export const TargetsProvider = TargetsContext.Provider;
+
+/** Where each KPI's numbers come from and when that data last changed (lib/useKpiUpdated). Without them the cards do not say. */
+const OriginsContext = createContext<Map<string, Origin> | null>(null);
+export const OriginsProvider = OriginsContext.Provider;
 
 export const STANDING_STYLE: Record<Standing, string> = {
   met: 'bg-emerald-50 text-emerald-800',
@@ -104,9 +111,11 @@ function CardLink({ href, children, plus = false }: { href: string; children: Re
   );
 }
 
-function Card({ eyebrow, name, className = '', footer, children, report, reportable = true }: {
+function Card({ eyebrow, name, kpis, className = '', footer, children, report, reportable = true }: {
   eyebrow: string;
   name: string;
+  /** The KPIs the card shows, for its line saying where the numbers come from. */
+  kpis: string[];
   className?: string;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -116,6 +125,10 @@ function Card({ eyebrow, name, className = '', footer, children, report, reporta
 }) {
   const { openReport } = useCardMode();
   const open = openReport && report && reportable ? () => openReport(report) : null;
+  const { system } = useCalendarSystem();
+  const origins = useContext(OriginsContext);
+  const found = kpis.flatMap(k => origins?.get(k) ?? []);
+  const origin = found.length ? originText(found[0].from, latestDay(found.map(o => o.updated)), system) : '';
   return (
     // Clicking anywhere on the card opens the report, except on a link or button inside it; the corner button is the same thing for the keyboard.
     <section
@@ -127,7 +140,12 @@ function Card({ eyebrow, name, className = '', footer, children, report, reporta
       <h2 className="m-0 mb-3 mt-0.5 pr-11 text-[15px] font-extrabold text-ink">{name}</h2>
       {/* A column, so a message that fills the card and a link after it stack instead of the link spilling over what is below. */}
       <div className="flex flex-1 flex-col">{children}</div>
-      {footer && <div className="mt-auto pt-3 text-xs text-slate-600">{footer}</div>}
+      {(footer || origin) && (
+        <div className="mt-auto pt-3 text-xs text-slate-600">
+          {footer}
+          {origin && <div className={footer ? 'mt-2' : ''}>{origin}</div>}
+        </div>
+      )}
       {/* Last in the card (it sits in the corner by position), so the card's chart stays the first graphic in it. */}
       {open && (
         <button
@@ -241,7 +259,7 @@ export function OwnKpiCard({ eyebrow, name, kpiId, data, monthName, previousName
       <Compare change={compare(data.current, data.previous, { name: previousName, unit: 'number' })} />
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer}>
+    <Card eyebrow={eyebrow} name={name} kpis={kpiId ? [kpiId] : []} className={className} footer={footer}>
       {body}
       {kpiId && <TargetLine kpi={kpiId} value={data.current} unknown={data.loading || !!data.error || notStarted} />}
       {!notStarted && typeInHref && !mode.mine && (
@@ -308,7 +326,7 @@ export function FormKpiCard({ kpi, data, monthName, previousName, thisMonthSoFar
       );
   }
   return (
-    <Card eyebrow={words.t(formKpiGroup(kpi))} name={name} className={className} footer={footer}>
+    <Card eyebrow={words.t(formKpiGroup(kpi))} name={name} kpis={[kpi]} className={className} footer={footer}>
       {body}
       <TargetLine kpi={kpi} value={value} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar && isRunning(kpi)} />
     </Card>
@@ -418,7 +436,7 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   // The target is on the days both present and on time, out of the working days.
   const both = current?.tracked && current.expectedDays > 0 ? Math.round(((current.presentDays - current.lateDays) / current.expectedDays) * 100) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
+    <Card eyebrow={eyebrow} name={name} className={className} kpis={['attendance']} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
       {body}
       <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} detail={both == null || notStarted ? '' : `Present and on time: ${both}%`} />
     </Card>
@@ -482,7 +500,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
       </div>
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="services" reportable={!data.loading && !data.error && !notStarted && data.monthHasData}>
+    <Card eyebrow={eyebrow} name={name} className={className} kpis={['services']} footer={footer} report="services" reportable={!data.loading && !data.error && !notStarted && data.monthHasData}>
       {body}
       <TargetLine kpi="services" value={data.monthHasData ? total : null} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar} />
     </Card>
@@ -546,7 +564,7 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
       <Compare change={compare(currentPct, previousPct, { name: previousName, unit: 'points', shown: `${previousPct}%` })} />
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
+    <Card eyebrow={eyebrow} name={name} className={className} kpis={['rebooking']} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
       {body}
       <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -602,7 +620,7 @@ export function UtilisationCard({ eyebrow, name, data, monthName, previousName, 
       <Compare change={compare(pct, prevPct, { name: previousName, unit: 'points', shown: `${prevPct}%` })} />
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="utilisation" reportable={!data.loading && !data.error && !notStarted && pct != null}>
+    <Card eyebrow={eyebrow} name={name} className={className} kpis={['utilisation']} footer={footer} report="utilisation" reportable={!data.loading && !data.error && !notStarted && pct != null}>
       {body}
       <TargetLine kpi="utilisation" value={pct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -662,7 +680,7 @@ export function FeedbackCard({ eyebrow, name, data, monthName, previousName, not
       <Compare change={compare(state.summary.average, previous.summary.average, { name: previousName, unit: 'rating' })} />
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="feedback" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
+    <Card eyebrow={eyebrow} name={name} className={className} kpis={['feedback']} footer={footer} report="feedback" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
       {body}
       <TargetLine kpi="feedback" value={state.kind === 'ok' ? state.summary.average : null} unknown={data.loading || !!data.error || notStarted} />
       {typeInHref && !mode.mine && (
@@ -758,7 +776,7 @@ export function NpsCard({ eyebrow, name, data, monthName, previousName, notStart
       <Compare change={compare(state.summary.score, previous.summary.score, { name: previousName, unit: 'points', shown: scoreText(previous.summary.score) })} />
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} className={className} footer={footer} report="nps" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
+    <Card eyebrow={eyebrow} name={name} className={className} kpis={['nps']} footer={footer} report="nps" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
       {body}
       <TargetLine kpi="nps" value={state.kind === 'ok' ? state.summary.score : null} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -787,14 +805,14 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted,
   const rows = COLLEAGUES.filter(c => isKpiOn(c.id, settings)).map(c => ({ id: c.id, label: settings.names[c.id] ?? c.label, relation: RELATION_OF_KPI[c.id as keyof typeof RELATION_OF_KPI] }));
   if (data.loading) {
     return (
-      <Card eyebrow={group.title} name="Feedback from colleagues" className={className}>
+      <Card eyebrow={group.title} name="Feedback from colleagues" kpis={rows.map(r => r.id)} className={className}>
         <Message title="Loading…" />
       </Card>
     );
   }
   const anyFeedback = rows.some(r => roleState(data.current?.[r.relation]).kind === 'ok');
   return (
-    <Card eyebrow={group.title} name="Feedback from colleagues" className={className} report="colleagues" reportable={!data.error && !notStarted && anyFeedback}>
+    <Card eyebrow={group.title} name="Feedback from colleagues" kpis={rows.map(r => r.id)} className={className} report="colleagues" reportable={!data.error && !notStarted && anyFeedback}>
       <div className="flex flex-col">
         <div aria-hidden="true" className="hidden flex-wrap items-center gap-x-6 sm:flex">
           <div className="sm:w-[250px]" />

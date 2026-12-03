@@ -24,8 +24,9 @@ import { usePersonFeedback } from '../../lib/useFeedbackKpi';
 import { usePersonColleagues } from '../../lib/useColleagueKpi';
 import { usePersonRebooking } from '../../lib/useRebookingKpi';
 import { useMyColleagues, useMyRebooking } from '../../lib/useMyKpi';
+import { usePersonOrigins } from '../../lib/useKpiUpdated';
 import { AttendanceCard, ColleagueCard, FeedbackCard, FormKpiCard, NpsCard, OwnKpiCard, RebookingCard, ServicesCard, TargetsProvider, UtilisationCard } from './KpiCards';
-import { CardModeProvider, LoadProblems, Message, MonthStepper, SLATE } from './KpiUi';
+import { CardModeProvider, LoadProblems, Message, MonthStepper, OriginsProvider, SLATE } from './KpiUi';
 import KpiReportDialog from './KpiReports';
 
 /**
@@ -102,6 +103,9 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
   const live = mine ? month.loaded && month.state === 'live' && !month.error : month.loaded && !frozen;
   // The cards wait for the role, so that those it leaves out do not flash up first.
   const cards = live && targets.loaded;
+  // Under each card: where its numbers come from, and when that data was last entered or changed. It reads the rows behind
+  // them, so it is for an admin's page.
+  const sources = usePersonOrigins(employeeId, { start, end }, settings, own, formKpis, formData.current, cards && loaded && begun && !mine);
 
   // Tapping a graph card opens the report behind it in a pop-up (KpiReports.tsx): only this person's own rows on their own screen.
   const [report, setReport] = useState<ReportKind | null>(null);
@@ -157,7 +161,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
 
         <LoadProblems
           problems={
-            live ? problemsOf(month.error, serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error) : problemsOf(month.error)
+            live ? problemsOf(month.error, serviceData.error, rebookingData.error, feedbackData.error, colleagueData.error, ownKpis.error, ownData.error, targets.error, formData.error, sources.error) : problemsOf(month.error)
           }
         />
 
@@ -166,6 +170,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
         {mine && month.loaded && !monthShown(month) && !month.error && <Message title={notShownText(month, label, system)} />}
 
         <TargetsProvider value={plan}>
+        <OriginsProvider value={sources.origins}>
         {cards && attendance && (
           <AttendanceCard
             eyebrow={attendance.title}
@@ -233,6 +238,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
         {cards &&
           formKpis.map(kpi => <FormKpiCard key={kpi} kpi={kpi} data={formData} monthName={monthName} previousName={previousName} thisMonthSoFar={begun && today <= end} notStarted={notStarted} />)}
         {cards && groups.length === 0 && formKpis.length === 0 && <Message title="No KPIs to show." />}
+        </OriginsProvider>
         </TargetsProvider>
       </View>
 

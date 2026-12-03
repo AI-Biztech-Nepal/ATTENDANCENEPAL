@@ -11,7 +11,7 @@ export type ReportKind = 'attendance' | 'services' | 'rebooking' | 'utilisation'
 export type GuestState = 'back' | 'not_yet';
 
 /** A visit as the rebooking report reads it: one from the Service log also brings the customer's reference number. */
-export type ReportVisit = CustomerVisit & { id?: string; customer_ref?: string | null };
+export type ReportVisit = CustomerVisit & { id?: string; customer_ref?: string | null; updated_at?: string | null };
 
 export type GuestLine = {
   /** Tells one guest from another: the visit's key for an admin, a stand-in for an employee. Never shown. */

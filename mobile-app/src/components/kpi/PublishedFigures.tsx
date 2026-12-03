@@ -3,6 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { colors } from '../../theme';
 import type { Figure } from '../../lib/useMonthFor';
 import { Card, Message, SLATE } from './KpiUi';
+import { useCalendarSystem } from '../../lib/CalendarSystemContext';
+import { originText } from '../../lib/kpiUpdated';
 
 export const STANDING: Record<NonNullable<Figure['standing']>, { text: string; bg: string; ink: string }> = {
   met: { text: 'Met', bg: '#ecfdf5', ink: '#065f46' },
@@ -15,11 +17,12 @@ export const STANDING: Record<NonNullable<Figure['standing']>, { text: string; b
 /** The employee's month as it was published: a card for each KPI with the figure, what it came from, its target and how
  * it stood. Same as admin-web/components/kpi/PublishedFigures.tsx. */
 export default function PublishedFigures({ figures, mine = true }: { figures: Figure[] | null; mine?: boolean }) {
+  const { system } = useCalendarSystem();
   if (!figures?.length) return <Message title={mine ? 'You have no figures in this month.' : 'This person has no figures in this month.'} />;
   return (
     <View style={{ gap: 14 }}>
       {figures.map(f => (
-        <Card key={f.kpi} eyebrow={f.group} name={f.name} footer={f.source ? `From: ${f.source}` : undefined}>
+        <Card key={f.kpi} eyebrow={f.group} name={f.name} footer={f.source ? originText(f.source, f.updated, system) : undefined}>
           <Text style={f.value == null ? s.none : s.figure}>{f.shown}</Text>
           {f.detail ? <Text style={s.detail}>{f.detail}</Text> : null}
           <View style={s.targetRow}>

@@ -43,6 +43,8 @@ export type Figure = {
   /** "Target: at least 95%", or '' when the role had none. */
   target: string;
   standing: Standing | null;
+  /** The day (AD) the data behind it was last entered or changed. '' with no figure; not in months published before it was kept. */
+  updated?: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +95,8 @@ export type PersonData = {
   own: Map<string, number>;
   /** The KPIs from the data forms. */
   forms: Map<string, FormValue>;
+  /** For the other KPIs, the day their data was last entered or changed (lib/kpiUpdated). */
+  updated?: Map<string, string>;
 };
 
 type Read = { value: number | null; shown: string; detail: string };
@@ -161,6 +165,7 @@ export function buildFigures(items: PlanItem[], kpis: CatalogueKpi[], data: Pers
       group: kpi?.group ?? formKpiGroup(item.kpi),
       source: kpi?.from ?? '',
       ...now,
+      updated: now.value == null ? '' : ((isFormKpi(item.kpi) ? data.forms.get(item.kpi)?.updated : data.updated?.get(item.kpi)) ?? ''),
       target: item.target == null ? '' : targetText(kindOf(item.kpi), item.target, isAtMost(item)),
       standing: item.target == null || now.shown === 'Not tracked' ? null : standing(now.value, item.target, isAtMost(item)),
     };

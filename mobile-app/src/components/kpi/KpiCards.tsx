@@ -133,7 +133,7 @@ export function OwnKpiCard({ eyebrow, name, kpiId, data, monthName, previousName
   else if (data.current != null) body = <BigNumber value={numberText(data.current)} caption={`typed in for ${monthName}`} />;
   const footer = !notStarted && !data.loading && !data.error && data.current != null && data.previous != null ? <Compare change={compare(data.current, data.previous, { name: previousName, unit: 'number' })} /> : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer}>
+    <Card eyebrow={eyebrow} name={name} kpis={[kpiId]} footer={footer}>
       {body}
       <TargetLine kpi={kpiId} value={data.current} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -183,7 +183,7 @@ export function FormKpiCard({ kpi, data, monthName, previousName, thisMonthSoFar
       );
   }
   return (
-    <Card eyebrow={words.t(formKpiGroup(kpi))} name={name} footer={footer}>
+    <Card eyebrow={words.t(formKpiGroup(kpi))} name={name} kpis={[kpi]} footer={footer}>
       {body}
       <TargetLine kpi={kpi} value={value} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar && isRunning(kpi)} />
     </Card>
@@ -254,7 +254,7 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   // The target is on the days both present and on time, out of the working days.
   const both = current?.tracked && current.expectedDays > 0 ? Math.round(((current.presentDays - current.lateDays) / current.expectedDays) * 100) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
+    <Card eyebrow={eyebrow} name={name} kpis={['attendance']} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
       {body}
       <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} detail={both == null || notStarted ? '' : `Present and on time: ${both}%`} />
     </Card>
@@ -302,7 +302,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
       </View>
     ) : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer} report="services" reportable={!data.loading && !data.error && !notStarted && data.monthHasData}>
+    <Card eyebrow={eyebrow} name={name} kpis={['services']} footer={footer} report="services" reportable={!data.loading && !data.error && !notStarted && data.monthHasData}>
       {body}
       <TargetLine kpi="services" value={data.monthHasData ? total : null} unknown={data.loading || !!data.error || notStarted} running={thisMonthSoFar} />
     </Card>
@@ -352,7 +352,7 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
   const currentPct = cur ? rebookingPct(cur) : null;
   const footer = !notStarted && !data.loading && !data.error && !data.reason && currentPct != null && previousPct != null ? <Compare change={compare(currentPct, previousPct, { name: previousName, unit: 'points', shown: `${previousPct}%` })} /> : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
+    <Card eyebrow={eyebrow} name={name} kpis={['rebooking']} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
       {body}
       <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -401,7 +401,7 @@ export function UtilisationCard({ eyebrow, name, data, monthName, previousName, 
   }
   const footer = !notStarted && !data.loading && !data.error && pct != null && prevPct != null ? <Compare change={compare(pct, prevPct, { name: previousName, unit: 'points', shown: `${prevPct}%` })} /> : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer} report="utilisation" reportable={!data.loading && !data.error && !notStarted && pct != null}>
+    <Card eyebrow={eyebrow} name={name} kpis={['utilisation']} footer={footer} report="utilisation" reportable={!data.loading && !data.error && !notStarted && pct != null}>
       {body}
       <TargetLine kpi="utilisation" value={pct} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -444,6 +444,7 @@ export function FeedbackCard({ eyebrow, name, data, monthName, previousName, not
     <Card
       eyebrow={eyebrow}
       name={name}
+      kpis={['feedback']}
       footer={footer}
       report="feedback"
       reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}
@@ -533,7 +534,7 @@ export function NpsCard({ eyebrow, name, data, monthName, previousName, notStart
   const previous = npsState(data.npsPrevious);
   const footer = !notStarted && !data.loading && state.kind === 'ok' && previous.kind === 'ok' ? <Compare change={compare(state.summary.score, previous.summary.score, { name: previousName, unit: 'points', shown: scoreText(previous.summary.score) })} /> : null;
   return (
-    <Card eyebrow={eyebrow} name={name} footer={footer} report="nps" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
+    <Card eyebrow={eyebrow} name={name} kpis={['nps']} footer={footer} report="nps" reportable={!data.loading && !data.error && !notStarted && state.kind === 'ok'}>
       {body}
       <TargetLine kpi="nps" value={state.kind === 'ok' ? state.summary.score : null} unknown={data.loading || !!data.error || notStarted} />
     </Card>
@@ -560,7 +561,7 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted 
   const rows = COLLEAGUES.filter(c => isKpiOn(c.id, settings)).map(c => ({ id: c.id, label: settings.names[c.id] ?? c.label, relation: RELATION_OF_KPI[c.id as keyof typeof RELATION_OF_KPI] }));
   if (data.loading) {
     return (
-      <Card eyebrow={group.title} name="Feedback from colleagues">
+      <Card eyebrow={group.title} name="Feedback from colleagues" kpis={rows.map(r => r.id)}>
         <Message title="Loading…" />
       </Card>
     );
@@ -570,6 +571,7 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted 
     <Card
       eyebrow={group.title}
       name="Feedback from colleagues"
+      kpis={rows.map(r => r.id)}
       report="colleagues"
       reportable={!data.error && !notStarted && anyFeedback}
       action={mode.mine && mode.openFeedback ? <CardLink onPress={mode.openFeedback}>See what colleagues said, and give feedback</CardLink> : null}
