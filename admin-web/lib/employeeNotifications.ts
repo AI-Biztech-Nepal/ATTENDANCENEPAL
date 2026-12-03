@@ -11,7 +11,18 @@ import { formatSlot, timeToHour, weekdayName } from './taskSchedule';
 export type NotificationChange = { k: string; v?: string | number | null };
 
 /** What a task notice carries: the task's title, day and time (20261124180000_task_notifications.sql). */
-export type TaskNoticePayload = { title?: string; due_date?: string | null; start_time?: string | null; end_time?: string | null };
+export type TaskNoticePayload = {
+  title?: string;
+  due_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
+  /** A reminder (20261203160000_task_reminders.sql), sent as a 'task_changed' notice so an older app still understands it. */
+  event?: 'rework' | 'due_soon' | 'overdue';
+  /** Why it was sent back for rework. */
+  reason?: string | null;
+};
+
+const REMINDER = { rework: 'Rework needed', due_soon: 'Due soon', overdue: 'Overdue' };
 
 export type EmployeeNotification = {
   id: string;
@@ -70,6 +81,7 @@ export const isTaskNotice = (n: Pick<EmployeeNotification, 'kind'>) => n.kind ==
 
 export function notificationTitle(n: Pick<EmployeeNotification, 'kind' | 'payload'>): string {
   const task = n.payload?.title?.trim() || 'a task';
+  if (isTaskNotice(n) && n.payload?.event && REMINDER[n.payload.event]) return `${REMINDER[n.payload.event]}: ${task}`;
   if (n.kind === 'task_assigned') return `New task: ${task}`;
   if (n.kind === 'task_changed') return `Task moved: ${task}`;
   return n.kind === 'exit_started' ? 'HR started your exit process' : 'HR updated your exit';
@@ -86,7 +98,7 @@ export function taskWhen(p: TaskNoticePayload | null | undefined, system: Calend
 
 /** The lines under a notification's title. */
 export function notificationLines(n: Pick<EmployeeNotification, 'kind' | 'payload'>, system: CalendarSystem): string[] {
-  if (isTaskNotice(n)) return [taskWhen(n.payload, system)];
+  if (isTaskNotice(n)) return [taskWhen(n.payload, system), ...(n.payload?.event === 'rework' && n.payload.reason ? [n.payload.reason] : [])];
   if (n.kind === 'exit_started') return ['Open your Exit tab to see the steps.'];
   return (n.payload?.changes ?? []).map(c => describeChange(c, system)).filter(Boolean);
 }

@@ -8,9 +8,11 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { usePendingApprovals, timeAgo } from '@/lib/pendingApprovals';
 import { BIRTHDAY_LOOKAHEAD_DAYS, BIRTHDAY_NOTIFY_DAYS, birthdaysToNotify, exitLabel, formatDayMonth, useHrAlerts } from '@/lib/hrAlerts';
 import { formatAdDate } from '@/lib/calendar';
-import { birthdayKey, contractKey, exitKey, useNotificationReads, type NotificationItems } from '@/lib/notificationReads';
+import { birthdayKey, contractKey, exitKey, overdueKey, useNotificationReads, type NotificationItems } from '@/lib/notificationReads';
+import { useOverdueTasks } from '@/lib/overdueTasks';
 
 const BIRTHDAYS_SHOWN = 8;
+const OVERDUE_SHOWN = 8;
 
 const EXIT_TONES = {
   bad: 'bg-critical-bg text-critical-text',
@@ -20,14 +22,15 @@ const EXIT_TONES = {
 } as const;
 
 /** The top bar's bell. Its badge counts what needs doing — approvals waiting,
- * contracts ending or already ended, resignations HR has not started on, and
- * birthdays today or in the coming week; the panel also lists everyone with an
- * exit under way and the birthdays coming up this month. */
+ * overdue tasks, contracts ending or already ended, resignations HR has not
+ * started on, and birthdays today or in the coming week; the panel also lists
+ * everyone with an exit under way and the birthdays coming up this month. */
 export default function NotificationBell() {
   const pathname = usePathname();
   const { system } = useCalendarSystem();
   const pending = usePendingApprovals();
   const { contracts: allContracts, birthdays: allBirthdays, exits: allExits } = useHrAlerts(system, pathname);
+  const allOverdue = useOverdueTasks(pathname);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -40,8 +43,9 @@ export default function NotificationBell() {
       contracts: allContracts.map(c => ({ id: c.id, endKey: c.endKey })),
       exits: allExits.map(e => ({ id: e.id, kind: e.kind, handedInOn: e.handedInOn, lastWorkingOn: e.lastWorkingOn, counts: e.kind === 'handed_in' })),
       birthdays: allBirthdays.map(b => ({ id: b.id, dateKey: b.dateKey, counts: soon.has(b.id) })),
+      overdue: allOverdue.map(t => ({ id: t.id, day: t.day })),
     };
-  }, [pending.gps.count, pending.corrections.count, pending.leave.count, allContracts, allExits, allBirthdays]);
+  }, [pending.gps.count, pending.corrections.count, pending.leave.count, allContracts, allExits, allBirthdays, allOverdue]);
   const { unread, isRead, queueUnread, markAllRead } = useNotificationReads(items, pending.loaded);
   const badge = unread.total;
 
@@ -49,6 +53,7 @@ export default function NotificationBell() {
   const contracts = allContracts.filter(c => !isRead(contractKey(c)));
   const exits = allExits.filter(e => !isRead(exitKey(e)));
   const birthdays = allBirthdays.filter(b => !isRead(birthdayKey(b)));
+  const overdue = allOverdue.filter(t => !isRead(overdueKey(t)));
 
   useEffect(() => {
     if (!open) return;
@@ -75,7 +80,7 @@ export default function NotificationBell() {
     { label: 'Leave requests', href: '/leave', queue: pending.leave, unread: queueUnread('leave') },
   ].filter(a => a.unread > 0);
   const approvalTotal = approvals.reduce((sum, a) => sum + a.queue.count, 0);
-  const nothing = approvals.length === 0 && contracts.length === 0 && exits.length === 0 && birthdays.length === 0;
+  const nothing = approvals.length === 0 && overdue.length === 0 && contracts.length === 0 && exits.length === 0 && birthdays.length === 0;
 
   return (
     <div ref={wrapRef} className="relative">
@@ -116,7 +121,7 @@ export default function NotificationBell() {
           {nothing && (
             <div className="px-4 py-10 text-center">
               <p className="text-sm font-semibold text-ink">You&apos;re all caught up</p>
-              <p className="mt-1 text-xs text-slate-500">New approvals, resignations, contracts ending and birthdays will show up here.</p>
+              <p className="mt-1 text-xs text-slate-500">New approvals, overdue tasks, resignations, contracts ending and birthdays will show up here.</p>
             </div>
           )}
 
@@ -136,6 +141,27 @@ export default function NotificationBell() {
                   <Chevron />
                 </Row>
               ))}
+            </Section>
+          )}
+
+          {overdue.length > 0 && (
+            <Section title="Overdue tasks" count={overdue.length}>
+              {overdue.slice(0, OVERDUE_SHOWN).map(t => (
+                <Row key={t.id} href={`/tasks?date=${t.day}&task=${t.id}`} onNavigate={() => setOpen(false)}>
+                  <Avatar name={t.person} className="h-8 w-8 text-xs" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-ink">{t.title}</span>
+                    <span className="block truncate text-xs text-slate-500">{t.person}</span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="inline-block rounded-full bg-critical-bg px-2 py-0.5 text-[11px] font-extrabold text-critical-text">{t.days === 1 ? '1 day overdue' : `${t.days} days overdue`}</span>
+                    <span className="mt-0.5 block text-[11px] text-slate-500">Due {formatAdDate(t.day, system)}</span>
+                  </span>
+                </Row>
+              ))}
+              {overdue.length > OVERDUE_SHOWN && (
+                <p className="px-4 pb-1 pt-2 text-xs text-slate-500">and {overdue.length - OVERDUE_SHOWN} more under Tasks &gt; Task reports</p>
+              )}
             </Section>
           )}
 

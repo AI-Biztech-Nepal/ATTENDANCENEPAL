@@ -215,6 +215,9 @@ export type Task = {
   end_time?: string | null;
   work_notes: string | null;
   review_note: string | null;
+  /** Set when a manager sent the finished task back to be done again: why, and when (20261203160000_task_reminders.sql). */
+  rework_note?: string | null;
+  rework_at?: string | null;
   submitted_at: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;

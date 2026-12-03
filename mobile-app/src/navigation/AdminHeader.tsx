@@ -31,6 +31,11 @@ export default function AdminHeader({ navigation, options, route }: NativeStackH
     setBellOpen(false);
     navigation.getParent()?.navigate('ApprovalsTab', { screen: 'Approvals', params: { segment } });
   }
+  function openTasks() {
+    setBellOpen(false);
+    // All of them: the screen starts on those waiting for review.
+    navigation.getParent()?.navigate('MoreTab', { screen: 'Tasks', initial: false, params: { filter: 'All', at: Date.now() } });
+  }
   function openEmployee(employeeId: string, tab?: 'exit') {
     setBellOpen(false);
     navigation.getParent()?.navigate('EmployeesTab', { screen: 'EmployeeDetail', initial: false, params: { employeeId, tab } });
@@ -94,7 +99,7 @@ export default function AdminHeader({ navigation, options, route }: NativeStackH
       </View>
 
       <AccountMenuModal visible={menuOpen} onClose={() => setMenuOpen(false)} />
-      <NotificationsModal visible={bellOpen} onClose={() => setBellOpen(false)} onOpenApprovals={openApprovals} onOpenEmployee={openEmployee} />
+      <NotificationsModal visible={bellOpen} onClose={() => setBellOpen(false)} onOpenApprovals={openApprovals} onOpenEmployee={openEmployee} onOpenTasks={openTasks} />
     </View>
   );
 }

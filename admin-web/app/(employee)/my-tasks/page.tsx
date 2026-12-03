@@ -170,6 +170,11 @@ export default function MyTasksPage() {
         </div>
         <p className="mt-0.5 text-[13px] tabular-nums text-slate-600">{whenText(t)}</p>
         {t.description && <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{t.description}</p>}
+        {kind !== 'done' && t.rework_at && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900">
+            <b>Sent back for rework:</b> {t.rework_note}
+          </p>
+        )}
         {pct !== null && left !== null && (
           <div className="mt-3">
             <div role="progressbar" aria-label={`${t.title}: ${pct}% of its time has passed`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2 overflow-hidden rounded-full bg-slate-100">

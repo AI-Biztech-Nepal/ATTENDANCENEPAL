@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/Avatar';
 import Badge from '@/components/Badge';
 import { useConfirm } from '@/components/ConfirmDialog';
-import { formatAdDate, formatTime, localDateKey } from '@/lib/calendar';
+import { formatAdDate, formatDateTime, formatTime, localDateKey } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatHoursMinutes } from '@/lib/shift';
 import { loadProblem } from '@/lib/kpiLoad';
@@ -28,6 +28,8 @@ type Props = {
   onPickTime: (task: Task) => void;
   /** Cancel (delete) the task. Resolves to an error message, or null when it worked. */
   onCancel: (task: Task) => Promise<string | null>;
+  /** "Send back for rework" on a finished task: opens the form for the reason and the new time. */
+  onRework: (task: Task) => void;
 };
 
 const LABEL = 'mb-1.5 block text-xs font-bold text-slate-700';
@@ -35,10 +37,11 @@ const FIELD = 'w-full rounded-[10px] border border-slate-300 bg-white px-3 text-
 
 /** Everything about one task, in a panel that slides in from the right when its block (or row) is clicked: when,
  * who, the description, the employee's progress updates, the time actually tracked, their note — and, for a submitted task, the
- * review. A task completes by itself when its time is over (nobody marks it), so there is no button for that. A task that has
+ * review. A task completes by itself when its time is over (nobody marks it), so there is no button for that; a finished one can be sent back
+ * for rework. A task that has
  * not been reviewed yet can be cancelled from the bottom of the panel: it is deleted, after asking. Completed and rejected
  * tasks are the record of work that was done, so they have no Cancel. */
-export default function TaskDetailPanel({ task, employee, nameOf, today, onClose, onReview, onPickTime, onCancel }: Props) {
+export default function TaskDetailPanel({ task, employee, nameOf, today, onClose, onReview, onPickTime, onCancel, onRework }: Props) {
   const { system } = useCalendarSystem();
   const confirm = useConfirm();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -111,6 +114,8 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
   const trackedPct = scheduledMinutes > 0 ? Math.min(100, Math.round((trackedMinutes / scheduledMinutes) * 100)) : 0;
 
   const canCancel = task.status === 'pending' || task.status === 'in_progress' || task.status === 'submitted';
+  // Someone who has left cannot be given the work again.
+  const canRework = (task.status === 'approved' || task.status === 'rejected') && employee?.status === 'active';
 
   async function cancelTask() {
     if (cancelling) return;
@@ -230,6 +235,14 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
           </section>
         )}
 
+        {task.rework_at && (
+          <section aria-labelledby="task-detail-rework-note" className="mt-5">
+            <h3 id="task-detail-rework-note" className="mb-1.5 text-sm font-extrabold text-ink">Sent back for rework</h3>
+            <p className="whitespace-pre-line break-words text-sm leading-relaxed text-slate-700">{task.rework_note}</p>
+            <p className="mt-0.5 text-xs text-slate-600">{formatDateTime(task.rework_at, system)}</p>
+          </section>
+        )}
+
         <section aria-labelledby="task-detail-updates" className="mt-5">
           <h3 id="task-detail-updates" className="mb-1.5 text-sm font-extrabold text-ink">Progress updates</h3>
           {updatesError ? (
@@ -329,6 +342,16 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
                 {busy === 'approved' ? 'Saving…' : 'Approve'}
               </button>
             </div>
+          </section>
+        )}
+
+        {canRework && (
+          <section aria-labelledby="task-detail-rework" className="mt-8 border-t border-slate-200 pt-5">
+            <h3 id="task-detail-rework" className="mb-1 text-sm font-extrabold text-ink">Not done properly?</h3>
+            <p className="mb-3 text-[13px] leading-relaxed text-slate-600">Send it back with a reason and a new time. {employee?.name} is told.</p>
+            <button type="button" onClick={() => onRework(task)} className="min-h-[44px] rounded-[10px] border border-teal-700 bg-white px-5 text-sm font-extrabold text-teal-700 hover:bg-teal-50">
+              Send back for rework
+            </button>
           </section>
         )}
 

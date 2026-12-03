@@ -1,15 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { formatAdDate } from '../lib/calendar';
 import { BIRTHDAY_LOOKAHEAD_DAYS, BIRTHDAY_NOTIFY_DAYS, exitLabel, formatDayMonth } from '../lib/hrAlerts';
 import { useSharedHrAlerts } from '../lib/HrAlertsProvider';
-import { birthdayKey, contractKey, exitKey, useNotificationReads } from '../lib/NotificationReads';
+import { birthdayKey, contractKey, exitKey, overdueKey, useNotificationReads } from '../lib/NotificationReads';
 import { usePendingApprovals } from '../lib/PendingApprovals';
 import { colors } from '../theme';
 import { Sheet } from './hr/HrKit';
 
 const BIRTHDAYS_SHOWN = 8;
+const OVERDUE_SHOWN = 8;
 
 export type ApprovalSegment = 'gps' | 'correction' | 'leave';
 
@@ -36,37 +37,43 @@ function birthdayLabel(daysAway: number): string {
   return `In ${daysAway} days`;
 }
 
-/** The bell's panel: approvals waiting, resignations and exits under way, contracts ending or
- * already ended, and birthdays coming up. Tapping a row opens that approvals queue or that
- * employee (an exit opens on their Exit tab). */
+/** The bell's panel: approvals waiting, overdue tasks, resignations and exits under way, contracts
+ * ending or already ended, and birthdays coming up. Tapping a row opens that approvals queue, the
+ * Tasks screen or that employee (an exit opens on their Exit tab). */
 export default function NotificationsModal({
   visible,
   onClose,
   onOpenApprovals,
   onOpenEmployee,
+  onOpenTasks,
 }: {
   visible: boolean;
   onClose: () => void;
   onOpenApprovals: (segment: ApprovalSegment) => void;
   onOpenEmployee: (employeeId: string, tab?: 'exit') => void;
+  onOpenTasks: () => void;
 }) {
   const { system } = useCalendarSystem();
   const { counts } = usePendingApprovals();
   const { contracts: allContracts, birthdays: allBirthdays, exits: allExits } = useSharedHrAlerts();
-  const { unread, isRead, queueUnread, markAllRead } = useNotificationReads();
+  const { unread, isRead, queueUnread, markAllRead, overdue: allOverdue, refreshOverdue } = useNotificationReads();
+  useEffect(() => {
+    if (visible) refreshOverdue();
+  }, [visible, refreshOverdue]);
   const badge = unread.total;
 
   // The panel lists only what has not been read, so "Mark all as read" empties it.
   const contracts = allContracts.filter(c => !isRead(contractKey(c)));
   const exits = allExits.filter(e => !isRead(exitKey(e)));
   const birthdays = allBirthdays.filter(b => !isRead(birthdayKey(b)));
+  const overdue = allOverdue.filter(t => !isRead(overdueKey(t)));
   const approvals = [
     { label: 'GPS check-ins', segment: 'gps' as const, count: counts.gps, unread: queueUnread('gps') },
     { label: 'Missed-punch corrections', segment: 'correction' as const, count: counts.corrections, unread: queueUnread('corrections') },
     { label: 'Leave requests', segment: 'leave' as const, count: counts.leave, unread: queueUnread('leave') },
   ].filter(a => a.unread > 0);
   const approvalTotal = approvals.reduce((sum, a) => sum + a.count, 0);
-  const nothing = approvals.length === 0 && contracts.length === 0 && exits.length === 0 && birthdays.length === 0;
+  const nothing = approvals.length === 0 && overdue.length === 0 && contracts.length === 0 && exits.length === 0 && birthdays.length === 0;
 
   return (
     <Sheet visible={visible} title="Notifications" subtitle={badge > 0 ? `${badge} need attention` : undefined} onClose={onClose} closeLabel="Close">
@@ -79,7 +86,7 @@ export default function NotificationsModal({
       {nothing && (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>You're all caught up</Text>
-          <Text style={styles.emptyText}>New approvals, resignations, contracts ending and birthdays will show up here.</Text>
+          <Text style={styles.emptyText}>New approvals, overdue tasks, resignations, contracts ending and birthdays will show up here.</Text>
         </View>
       )}
 
@@ -96,6 +103,34 @@ export default function NotificationsModal({
               <Text style={styles.chevron}>›</Text>
             </Row>
           ))}
+        </Section>
+      )}
+
+      {overdue.length > 0 && (
+        <Section title="Overdue tasks" count={overdue.length}>
+          {overdue.slice(0, OVERDUE_SHOWN).map(t => {
+            const late = t.days === 1 ? '1 day overdue' : `${t.days} days overdue`;
+            return (
+              <Row key={t.id} label={`${t.title}, ${t.person}, ${late}`} onPress={onOpenTasks}>
+                <View style={styles.initial}>
+                  <Text style={styles.initialText}>{t.person.slice(0, 1).toUpperCase()}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle} numberOfLines={1}>
+                    {t.title}
+                  </Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>
+                    {t.person}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={[styles.pill, styles.pillBad]}>{late}</Text>
+                  <Text style={styles.rowSub}>Due {formatAdDate(t.day, system)}</Text>
+                </View>
+              </Row>
+            );
+          })}
+          {overdue.length > OVERDUE_SHOWN && <Text style={styles.more}>and {overdue.length - OVERDUE_SHOWN} more on the Tasks screen</Text>}
         </Section>
       )}
 

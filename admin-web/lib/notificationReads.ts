@@ -21,18 +21,22 @@ export type NotificationItems = {
   contracts: { id: string; endKey: string }[];
   exits: { id: string; kind: string; handedInOn: string | null; lastWorkingOn: string | null; counts: boolean }[];
   birthdays: { id: string; dateKey: string; counts: boolean }[];
+  /** Tasks still open after their day. */
+  overdue: { id: string; day: string }[];
 };
 
 /** What is still unread: the badge's total with its parts, and everything unread whether or not it raises the badge. */
-export type Unread = { approvals: number; contracts: number; resignations: number; birthdays: number; total: number; listed: number };
+export type Unread = { approvals: number; contracts: number; resignations: number; birthdays: number; overdue: number; total: number; listed: number };
 
 export const contractKey = (c: { id: string; endKey: string }) => `contract:${c.id}:${c.endKey}`;
 export const exitKey = (e: { id: string; kind: string; handedInOn: string | null; lastWorkingOn: string | null }) =>
   `exit:${e.id}:${e.kind}:${e.handedInOn ?? ''}:${e.lastWorkingOn ?? ''}`;
 export const birthdayKey = (b: { id: string; dateKey: string }) => `bday:${b.id}:${b.dateKey}`;
+/** A task given another day, and missed again, is news again. */
+export const overdueKey = (t: { id: string; day: string }) => `task:${t.id}:${t.day}`;
 
 function itemKeys(items: NotificationItems): string[] {
-  return [...items.contracts.map(contractKey), ...items.exits.map(exitKey), ...items.birthdays.map(birthdayKey)];
+  return [...items.contracts.map(contractKey), ...items.exits.map(exitKey), ...items.birthdays.map(birthdayKey), ...items.overdue.map(overdueKey)];
 }
 
 /** How many of a queue's waiting requests have not been read. */
@@ -50,13 +54,15 @@ export function unreadOf(items: NotificationItems, marks: ReadMarks): Unread {
   const unreadBirthdays = items.birthdays.filter(b => !read.has(birthdayKey(b)));
   const resignations = unreadExits.filter(e => e.counts).length;
   const birthdays = unreadBirthdays.filter(b => b.counts).length;
+  const overdue = items.overdue.filter(t => !read.has(overdueKey(t))).length;
   return {
     approvals,
     contracts,
     resignations,
     birthdays,
-    total: approvals + contracts + resignations + birthdays,
-    listed: approvals + contracts + unreadExits.length + unreadBirthdays.length,
+    overdue,
+    total: approvals + contracts + resignations + birthdays + overdue,
+    listed: approvals + contracts + unreadExits.length + unreadBirthdays.length + overdue,
   };
 }
 

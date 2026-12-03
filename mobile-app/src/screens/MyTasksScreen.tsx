@@ -143,6 +143,12 @@ export default function MyTasksScreen() {
         </View>
         <Text style={styles.meta}>{whenText(t)}</Text>
         {t.description ? <Text style={styles.desc}>{t.description}</Text> : null}
+        {kind !== 'done' && t.rework_at ? (
+          <Text style={styles.rework}>
+            <Text style={{ fontWeight: '800' }}>Sent back for rework: </Text>
+            {t.rework_note}
+          </Text>
+        ) : null}
         {pct !== null && left !== null ? (
           <View style={{ marginTop: 10 }}>
             <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel={`${t.title}: ${pct}% of its time has passed`} accessibilityValue={{ min: 0, max: 100, now: pct }}>
@@ -261,6 +267,7 @@ const styles = StyleSheet.create({
   tag: { fontSize: 12, fontWeight: '800' },
   meta: { fontSize: 12, color: colors.slate500, marginTop: 3 },
   desc: { fontSize: 12, color: colors.slate500, marginTop: 6, lineHeight: 17 },
+  rework: { fontSize: 12.5, lineHeight: 18, color: '#78350f', backgroundColor: '#fffbeb', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },
   track: { height: 8, borderRadius: 4, backgroundColor: colors.slate100, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, backgroundColor: colors.accent },
   left: { fontSize: 12, fontWeight: '700', color: colors.slate500, marginTop: 4 },

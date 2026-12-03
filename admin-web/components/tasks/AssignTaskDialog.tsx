@@ -17,12 +17,14 @@ import {
   placementsFor,
   rangeWithTasks,
   relativeDayLabel,
+  slotEndMs,
   slotStarts,
   taskSlot,
   weekdayName,
   type DayRange,
   type Slot,
 } from '@/lib/taskSchedule';
+import { isMissingTable } from '@/lib/kpiLoad';
 import type { CompanyHoliday, Employee, LeaveRequest, Task } from '@/lib/types';
 import DayStrip from './DayStrip';
 
@@ -34,6 +36,8 @@ export type AssignInitial = {
   startHour: number | null;
   /** Set when the task already exists and only needs a time ("Pick a time"): title and employee are then fixed. */
   scheduleTask: Task | null;
+  /** The finished `scheduleTask` is being sent back for rework: a reason is asked for, and the task is open again. */
+  rework?: boolean;
 };
 
 type Props = {
@@ -84,6 +88,8 @@ function firstFreeStart(tasks: Task[], employeeId: string, date: string, range: 
 export default function AssignTaskDialog({ range: companyRange, employees, tasks, leaves, knownTitles, today, holidays, initial, onClose, onSaved }: Props) {
   const { system } = useCalendarSystem();
   const scheduleTask = initial.scheduleTask;
+  const rework = !!initial.rework && !!scheduleTask;
+  const [reason, setReason] = useState('');
   const [employeeId, setEmployeeId] = useState(initial.employeeId);
   const [title, setTitle] = useState(scheduleTask?.title ?? '');
   const [description, setDescription] = useState('');
@@ -121,11 +127,15 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
   const onLeave = !!employeeId && !!date && isOnLeave(leaves, employeeId, date);
   const clash = employeeId && date ? findClash(tasks, employeeId, date, slot, scheduleTask?.id) : null;
   const clashSlot = clash ? taskSlot(clash) : null;
+  // Work sent back for a time already over would count as done again at once.
+  const passed = rework && (slotEndMs({ due_date: date, start_time: hourToTime(start), end_time: hourToTime(end) }) ?? 0) <= Date.now();
   const problem = onLeave
     ? `${employee?.name ?? 'This employee'} is on leave that day.`
     : clash && clashSlot
       ? `Overlaps "${clash.title}" (${formatSlot(clashSlot)}). Pick another time.`
-      : null;
+      : passed
+        ? 'That time has already passed. Pick one still to come.'
+        : null;
 
   const dayPlacements = useMemo(
     () => (employeeId && date ? placementsFor(tasks, employeeId, date, range).filter(p => p.task.id !== scheduleTask?.id) : []),
@@ -138,7 +148,7 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
     return list.slice(0, 8);
   }, [knownTitles, title]);
 
-  const canSave = !!employeeId && !!date && (!!scheduleTask || title.trim().length > 0) && !problem && !saving;
+  const canSave = !!employeeId && !!date && (!!scheduleTask || title.trim().length > 0) && (!rework || reason.trim().length > 0) && !problem && !saving;
 
   // The date block: one-tap days, a plain-words reading of the chosen day, and anything worth knowing about it.
   const quickDays = useMemo(() => Array.from({ length: QUICK_DAYS }, (_, i) => addDays(today, i)), [today]);
@@ -161,8 +171,10 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
     const when = { due_date: date, start_time: hourToTime(start), end_time: hourToTime(end) };
     let failure: string | undefined;
     if (scheduleTask) {
-      const { error: updateError } = await supabase.from('tasks').update(when).eq('id', scheduleTask.id);
-      failure = updateError?.message;
+      // Sent back: to be done again, so whatever said it was finished or checked goes.
+      const again = rework ? { status: 'pending', rework_note: reason.trim(), rework_at: new Date().toISOString(), reviewed_by: null, reviewed_at: null, submitted_at: null } : {};
+      const { error: updateError } = await supabase.from('tasks').update({ ...when, ...again }).eq('id', scheduleTask.id);
+      failure = rework && isMissingTable(updateError) ? 'Sending back for rework is not set up in the database yet (run 20261203160000_task_reminders.sql).' : updateError?.message;
     } else {
       const { data } = await supabase.auth.getUser();
       const { error: insertError } = await supabase.from('tasks').insert({
@@ -181,7 +193,7 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
     }
     onSaved({
       date,
-      message: `${scheduleTask ? 'Scheduled' : 'Assigned'} "${scheduleTask?.title ?? title.trim()}" for ${employee?.name ?? 'the employee'} · ${weekdayName(date)} ${formatAdDate(date, system)} · ${formatSlot(slot)}`,
+      message: `${rework ? 'Sent back' : scheduleTask ? 'Scheduled' : 'Assigned'} "${scheduleTask?.title ?? title.trim()}" ${rework ? 'to' : 'for'} ${employee?.name ?? 'the employee'} · ${weekdayName(date)} ${formatAdDate(date, system)} · ${formatSlot(slot)}`,
     });
   }
 
@@ -193,13 +205,13 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
         aria-labelledby="assign-task-title"
         onSubmit={submit}
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-[560px] rounded-xl bg-white p-6 shadow-xl sm:p-7"
+        className="my-auto w-full max-w-[560px] rounded-xl bg-white p-6 shadow-xl sm:p-7"
       >
         <h2 id="assign-task-title" className="text-xl font-extrabold tracking-tight text-ink">
-          {scheduleTask ? 'Pick a time' : 'Assign task'}
+          {rework ? 'Send back for rework' : scheduleTask ? 'Pick a time' : 'Assign task'}
         </h2>
         <p className="mb-5 mt-1 text-[13px] leading-relaxed text-slate-600">
-          {scheduleTask ? 'Choose the day and time for this task.' : `Pick who, what, and when in the working day (${formatHourFull(range.start)} – ${formatHourFull(range.end)}).`}
+          {rework ? 'Say why, and pick when it is to be done again.' : scheduleTask ? 'Choose the day and time for this task.' : `Pick who, what, and when in the working day (${formatHourFull(range.start)} – ${formatHourFull(range.end)}).`}
         </p>
 
         <div className="mb-4">
@@ -280,6 +292,22 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
               rows={2}
               value={description}
               onChange={e => setDescription(e.target.value)}
+              className="w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink"
+            />
+          </div>
+        )}
+
+        {rework && (
+          <div className="mb-4">
+            <label htmlFor="assign-reason" className={LABEL}>Why is it sent back?</label>
+            <textarea
+              id="assign-reason"
+              autoFocus
+              required
+              rows={2}
+              maxLength={500}
+              value={reason}
+              onChange={e => setReason(e.target.value)}
               className="w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink"
             />
           </div>
@@ -378,7 +406,7 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
             disabled={!canSave}
             className="min-h-[44px] rounded-[10px] bg-teal-700 px-[22px] text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-50"
           >
-            {saving ? 'Saving…' : scheduleTask ? 'Save time' : 'Assign task'}
+            {saving ? 'Saving…' : rework ? 'Send back' : scheduleTask ? 'Save time' : 'Assign task'}
           </button>
         </div>
       </form>

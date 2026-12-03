@@ -127,6 +127,8 @@ const FIELD: Record<string, string> = {
   pf_rate: 'PF rate',
   tds_rate: 'TDS rate',
   review_note: "Reviewer's reason",
+  rework_note: 'Rework reason',
+  rework_at: 'Sent back for rework',
   correction_reason: 'Reason',
   corrected_by_name: 'Corrected by (name)',
   reviewed_by_name: 'Reviewed by (name)',

@@ -1,6 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Modal, TextInput, ScrollView } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { nepalTodayIso } from '../lib/shift';
 import type { Employee, Task, TaskStatus, TaskUpdate } from '../types';
@@ -26,6 +26,11 @@ export default function TasksScreen() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [filter, setFilter] = useState<TaskStatus | 'All'>('submitted');
+  // The bell's "Overdue tasks" opens this screen on all of them.
+  const asked = useRoute().params as { filter?: 'All'; at?: number } | undefined;
+  useEffect(() => {
+    if (asked?.filter) setFilter(asked.filter);
+  }, [asked?.filter, asked?.at]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
@@ -173,6 +178,12 @@ export default function TasksScreen() {
               <Text style={styles.note}>
                 <Text style={styles.noteLabel}>Review note: </Text>
                 {t.review_note}
+              </Text>
+            ) : null}
+            {t.rework_at ? (
+              <Text style={styles.note}>
+                <Text style={styles.noteLabel}>Sent back for rework: </Text>
+                {t.rework_note}
               </Text>
             ) : null}
             <Text style={styles.meta}>Due {t.due_date ? formatAdDate(t.due_date, system) : '—'}</Text>

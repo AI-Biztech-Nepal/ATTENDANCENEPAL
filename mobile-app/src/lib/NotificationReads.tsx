@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { birthdaysToNotify } from './hrAlerts';
 import { useSharedHrAlerts } from './HrAlertsProvider';
 import { usePendingApprovals } from './PendingApprovals';
+import { readOverdue, type OverdueTask } from './overdueTasks';
 
 const STORAGE_KEY = 'attendance-nepal-notification-reads';
 
@@ -23,20 +24,24 @@ export type NotificationItems = {
   contracts: { id: string; endKey: string }[];
   exits: { id: string; kind: string; handedInOn: string | null; lastWorkingOn: string | null; counts: boolean }[];
   birthdays: { id: string; dateKey: string; counts: boolean }[];
+  /** Tasks still open after their day. */
+  overdue: { id: string; day: string }[];
 };
 
-const NO_ITEMS: NotificationItems = { approvals: { gps: 0, corrections: 0, leave: 0 }, contracts: [], exits: [], birthdays: [] };
+const NO_ITEMS: NotificationItems = { approvals: { gps: 0, corrections: 0, leave: 0 }, contracts: [], exits: [], birthdays: [], overdue: [] };
 
 /** What is still unread: the badge's total with its parts, and everything unread whether or not it raises the badge. */
-export type Unread = { approvals: number; contracts: number; resignations: number; birthdays: number; total: number; listed: number };
+export type Unread = { approvals: number; contracts: number; resignations: number; birthdays: number; overdue: number; total: number; listed: number };
 
 export const contractKey = (c: { id: string; endKey: string }) => `contract:${c.id}:${c.endKey}`;
 export const exitKey = (e: { id: string; kind: string; handedInOn: string | null; lastWorkingOn: string | null }) =>
   `exit:${e.id}:${e.kind}:${e.handedInOn ?? ''}:${e.lastWorkingOn ?? ''}`;
 export const birthdayKey = (b: { id: string; dateKey: string }) => `bday:${b.id}:${b.dateKey}`;
+/** A task given another day, and missed again, is news again. */
+export const overdueKey = (t: { id: string; day: string }) => `task:${t.id}:${t.day}`;
 
 function itemKeys(items: NotificationItems): string[] {
-  return [...items.contracts.map(contractKey), ...items.exits.map(exitKey), ...items.birthdays.map(birthdayKey)];
+  return [...items.contracts.map(contractKey), ...items.exits.map(exitKey), ...items.birthdays.map(birthdayKey), ...items.overdue.map(overdueKey)];
 }
 
 /** How many of a queue's waiting requests have not been read. */
@@ -54,13 +59,15 @@ export function unreadOf(items: NotificationItems, marks: ReadMarks): Unread {
   const unreadBirthdays = items.birthdays.filter(b => !read.has(birthdayKey(b)));
   const resignations = unreadExits.filter(e => e.counts).length;
   const birthdays = unreadBirthdays.filter(b => b.counts).length;
+  const overdue = items.overdue.filter(t => !read.has(overdueKey(t))).length;
   return {
     approvals,
     contracts,
     resignations,
     birthdays,
-    total: approvals + contracts + resignations + birthdays,
-    listed: approvals + contracts + unreadExits.length + unreadBirthdays.length,
+    overdue,
+    total: approvals + contracts + resignations + birthdays + overdue,
+    listed: approvals + contracts + unreadExits.length + unreadBirthdays.length + overdue,
   };
 }
 
@@ -95,9 +102,9 @@ function parse(raw: string | null): ReadMarks {
   }
 }
 
-type ReadsValue = { marks: ReadMarks; loaded: boolean; save: (next: ReadMarks) => void };
+type ReadsValue = { marks: ReadMarks; loaded: boolean; save: (next: ReadMarks) => void; overdue: OverdueTask[]; refreshOverdue: () => void };
 
-const NotificationReadsContext = createContext<ReadsValue>({ marks: NO_MARKS, loaded: false, save: () => {} });
+const NotificationReadsContext = createContext<ReadsValue>({ marks: NO_MARKS, loaded: false, save: () => {}, overdue: [], refreshOverdue: () => {} });
 
 /** Holds what the owner has read, loaded once from the phone's storage — the header is rendered by several
  * stacks and the bell's panel reads the same marks as its badge. */
@@ -117,7 +124,18 @@ export function NotificationReadsProvider({ children }: { children: React.ReactN
     AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
   }, []);
 
-  const value = useMemo(() => ({ marks, loaded, save }), [marks, loaded, save]);
+  // The overdue tasks the bell lists, read once here for every header: on sign-in, every 5 minutes and when the bell opens.
+  const [overdue, setOverdue] = useState<OverdueTask[]>([]);
+  const refreshOverdue = useCallback(() => {
+    readOverdue().then(rows => rows && setOverdue(rows));
+  }, []);
+  useEffect(() => {
+    refreshOverdue();
+    const timer = setInterval(refreshOverdue, 5 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [refreshOverdue]);
+
+  const value = useMemo(() => ({ marks, loaded, save, overdue, refreshOverdue }), [marks, loaded, save, overdue, refreshOverdue]);
   return <NotificationReadsContext.Provider value={value}>{children}</NotificationReadsContext.Provider>;
 }
 
@@ -126,7 +144,7 @@ export function NotificationReadsProvider({ children }: { children: React.ReactN
 export function useNotificationReads() {
   const { counts, loaded: approvalsLoaded } = usePendingApprovals();
   const { contracts, birthdays, exits } = useSharedHrAlerts();
-  const { marks, loaded, save } = useContext(NotificationReadsContext);
+  const { marks, loaded, save, overdue, refreshOverdue } = useContext(NotificationReadsContext);
 
   const items = useMemo<NotificationItems>(() => {
     const soon = new Set(birthdaysToNotify(birthdays).map(b => b.id));
@@ -135,8 +153,9 @@ export function useNotificationReads() {
       contracts: contracts.map(c => ({ id: c.id, endKey: c.endKey })),
       exits: exits.map(e => ({ id: e.id, kind: e.kind, handedInOn: e.handedInOn, lastWorkingOn: e.lastWorkingOn, counts: e.kind === 'handed_in' })),
       birthdays: birthdays.map(b => ({ id: b.id, dateKey: b.dateKey, counts: soon.has(b.id) })),
+      overdue: overdue.map(t => ({ id: t.id, day: t.day })),
     };
-  }, [counts.gps, counts.corrections, counts.leave, contracts, exits, birthdays]);
+  }, [counts.gps, counts.corrections, counts.leave, contracts, exits, birthdays, overdue]);
 
   // Not before the marks have been read back and the queues counted: until then they are empty or 0, and
   // lowering would wipe what was remembered.
@@ -156,5 +175,7 @@ export function useNotificationReads() {
     isRead: (key: string) => read.has(key),
     queueUnread: (queue: ApprovalQueue) => queueUnread(items, marks, queue),
     markAllRead: () => save(markAllRead(items)),
+    overdue,
+    refreshOverdue,
   };
 }

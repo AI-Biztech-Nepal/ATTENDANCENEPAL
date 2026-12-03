@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import Avatar from '@/components/Avatar';
@@ -80,16 +81,6 @@ export default function TasksPage() {
   const [filters, setFilters] = useState<Set<Filter>>(new Set());
   const [assign, setAssign] = useState<AssignInitial | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  // Opened from Task reports (an overdue task): that day, with the task's details open. Read after mount, so the server and the browser
-  // agree on the first paint.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const day = params.get('date');
-    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) setDate(day);
-    const task = params.get('task');
-    if (task) setSelectedId(task);
-  }, []);
 
 
   const reload = useCallback(() => {
@@ -206,12 +197,14 @@ export default function TasksPage() {
   // screens that read the stored status (an employee cannot change a task, and the phone app reads it), and stops a timer still running
   // on it at the moment its time ended. If saving fails it is tried again a minute later. Since 20261125180000_complete_finished_tasks.sql
   // the database does the same every minute on its own (pg_cron); this stays as a backup, and does nothing once the job has run.
+  // By task and time, so one sent back for rework is saved again when its new time ends.
   const swept = useRef(new Set<string>());
   useEffect(() => {
-    const due = rawTasks.filter(t => (t.status === 'pending' || t.status === 'in_progress') && withTimeStatus(t, clock).status === 'approved' && !swept.current.has(t.id));
+    const key = (t: Task) => `${t.id}|${t.due_date}|${t.end_time}`;
+    const due = rawTasks.filter(t => (t.status === 'pending' || t.status === 'in_progress') && withTimeStatus(t, clock).status === 'approved' && !swept.current.has(key(t)));
     if (due.length === 0) return;
     const ids = due.map(t => t.id);
-    ids.forEach(id => swept.current.add(id));
+    due.forEach(t => swept.current.add(key(t)));
     (async () => {
       const open = await supabase.from('task_time_logs').select('id, task_id, started_at').in('task_id', ids).is('ended_at', null);
       for (const log of ((open.data as { id: string; task_id: string; started_at: string }[] | null) ?? [])) {
@@ -219,7 +212,7 @@ export default function TasksPage() {
         await supabase.from('task_time_logs').update({ ended_at: new Date(Math.max(end, new Date(log.started_at).getTime())).toISOString() }).eq('id', log.id);
       }
       const { error } = await supabase.from('tasks').update({ status: 'approved' }).in('id', ids).in('status', ['pending', 'in_progress']);
-      if (error) ids.forEach(id => swept.current.delete(id));
+      if (error) due.forEach(t => swept.current.delete(key(t)));
       else reload();
     })();
   }, [rawTasks, clock, reload]);
@@ -345,6 +338,12 @@ export default function TasksPage() {
     setAssign({ employeeId: task.assigned_to, date: task.due_date && task.due_date >= todayIso ? task.due_date : date, startHour: null, scheduleTask: task });
   }
 
+  // "Send back for rework" on a finished task: tomorrow to begin with, a time still to come.
+  function openRework(task: Task) {
+    setSelectedId(null);
+    setAssign({ employeeId: task.assigned_to, date: addDays(todayIso, 1), startHour: null, scheduleTask: task, rework: true });
+  }
+
   // Approve or reject a submitted task. Resolves to an error message, or null when it worked.
   async function review(task: Task, status: 'approved' | 'rejected', note: string): Promise<string | null> {
     const { data } = await supabase.auth.getUser();
@@ -384,6 +383,9 @@ export default function TasksPage() {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <OpenFromAddress onDay={setDate} onTask={setSelectedId} />
+      </Suspense>
       <div className="space-y-4">
         {notice && (
           <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800">
@@ -630,6 +632,7 @@ export default function TasksPage() {
           onReview={review}
           onPickTime={pickTime}
           onCancel={cancelTask}
+          onRework={openRework}
         />
       )}
 
@@ -655,6 +658,18 @@ export default function TasksPage() {
       )}
     </>
   );
+}
+
+/** Opened from Task reports or the bell (an overdue task): that day, with the task's details open, also when this page is already up. */
+function OpenFromAddress({ onDay, onTask }: { onDay: (day: string) => void; onTask: (id: string) => void }) {
+  const params = useSearchParams();
+  const day = params.get('date');
+  const task = params.get('task');
+  useEffect(() => {
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) onDay(day);
+    if (task) onTask(task);
+  }, [day, task, onDay, onTask]);
+  return null;
 }
 
 /** One toggle in the key above the timetable: its swatch, its name, and how many that is on the day shown. */
