@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { MIGRATION, fetchAllChecked, loadProblem } from './kpiLoad';
 import { NO_END, computeRebooking } from './rebookingKpi';
+import { nepalTodayIso } from './shift';
 import type { ReportVisit } from './reportKpi';
 import { summariseFeedback, type Roles } from './colleagueKpi';
 import type { FeedbackRelation } from './colleagueFeedback';
@@ -71,8 +72,8 @@ export function useMyRebooking(employeeId: string | null | undefined, cur: Month
       setDone({
         key,
         value: {
-          current: computeRebooking(visits, cur.start, cur.end).get(employeeId) ?? null,
-          previous: computeRebooking(visits, prev.start, prev.end).get(employeeId) ?? null,
+          current: computeRebooking(visits, cur.start, cur.end, nepalTodayIso()).get(employeeId) ?? null,
+          previous: computeRebooking(visits, prev.start, prev.end, nepalTodayIso()).get(employeeId) ?? null,
           reason: null,
           error: '',
         },

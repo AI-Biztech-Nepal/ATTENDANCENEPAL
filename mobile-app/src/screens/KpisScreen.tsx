@@ -100,7 +100,7 @@ export default function KpisScreen({ navigation }: any) {
         const r = rebooking.byEmployee?.get(emp.id);
         const pct = r ? rebookingPct(r) : null;
         if (rebooking.loading || rebooking.error || rebooking.reason || !r || pct == null) return null;
-        return { big: `${pct}%`, small: `${r.back} of ${r.served}` };
+        return { big: `${pct}%`, small: `${r.back} of ${r.served}${r.open > 0 ? ' · provisional' : ''}` };
       }
       case 'feedback': {
         const st = feedbackState(feedback.byEmployee?.get(emp.id));

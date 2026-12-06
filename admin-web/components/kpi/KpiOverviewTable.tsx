@@ -26,7 +26,7 @@ type Props = {
   services: ServiceMonth;
   /** Hours in a working day, which time with customers is set against (KPI settings). */
   hoursPerDay: number;
-  /** Rebooking per person: of the customers served, how many came back on a later day (no time limit). */
+  /** Rebooking per person: of the customers served, how many came back within 60 days. */
   rebooking: { loading: boolean; byEmployee: Map<string, Rebooking> | null; reason: RebookingReason; error: string };
   /** Customer feedback and NPS per person from the forms typed in. */
   feedback: FeedbackMonth;
@@ -211,11 +211,12 @@ function RebookingCell({ group, first, loading, byEmployee, reason, unread, empl
     );
   }
   return (
-    <td className={cell} title={`${r.back} of ${r.served} came back`}>
+    <td className={cell} title={`${r.back} of ${r.served} came back within 60 days${r.open > 0 ? `; ${r.open} still can` : ''}`}>
       <div className="text-sm font-extrabold tabular-nums text-ink">{pct}%</div>
       <div className="mt-0.5 text-[11.5px] tabular-nums text-slate-600">
         {r.back} of {r.served}
       </div>
+      {r.open > 0 && <div className="text-[11.5px] text-slate-600">provisional</div>}
     </td>
   );
 }

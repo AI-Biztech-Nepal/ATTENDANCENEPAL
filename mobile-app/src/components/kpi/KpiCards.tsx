@@ -316,6 +316,7 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
         rows={[
           { color: KPI_COLORS.accent, label: 'Booked again' },
           { color: KPI_COLORS.track, label: 'Not yet', bordered: true },
+          { color: KPI_COLORS.track, label: 'Did not come back', bordered: true },
         ]}
       />
     );
@@ -330,18 +331,28 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
         </View>
         <View style={st.legend}>
           <LegendRow color={KPI_COLORS.accent} label="Booked again" value={String(cur.back)} />
-          <LegendRow color={KPI_COLORS.track} bordered label="Not yet" value={String(cur.served - cur.back)} />
+          <LegendRow color={KPI_COLORS.track} bordered label="Not yet" value={String(cur.open)} />
+          <LegendRow color={KPI_COLORS.track} bordered label="Did not come back" value={String(cur.served - cur.back - cur.open)} />
         </View>
       </View>
     );
   }
   const previousPct = data.previous ? rebookingPct(data.previous) : null;
   const currentPct = cur ? rebookingPct(cur) : null;
-  const footer = !notStarted && !data.loading && !data.error && !data.reason && currentPct != null && previousPct != null ? <Compare change={compare(currentPct, previousPct, { name: previousName, unit: 'points', shown: `${previousPct}%` })} /> : null;
+  // Customers who have not come back but still have days left: the rate can still rise.
+  const provisional = !notStarted && !data.loading && !data.error && (cur?.open ?? 0) > 0;
+  const compareLine = !notStarted && !data.loading && !data.error && !data.reason && currentPct != null && previousPct != null ? <Compare change={compare(currentPct, previousPct, { name: previousName, unit: 'points', shown: `${previousPct}%` })} /> : null;
+  const footer =
+    provisional || compareLine ? (
+      <View style={{ gap: 4 }}>
+        {provisional && cur ? <Text style={st.footerText}>Provisional: {cur.open} can still come back</Text> : null}
+        {compareLine}
+      </View>
+    ) : null;
   return (
     <Card eyebrow={eyebrow} name={name} kpis={['rebooking']} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
       {body}
-      <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} />
+      <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} running={provisional} />
     </Card>
   );
 }

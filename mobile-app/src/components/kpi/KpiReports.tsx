@@ -216,6 +216,7 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
   const day = useDayLabel();
   const { guests, loading, error } = useReportRebooking({ employeeId: ctx.employeeId, start: ctx.start, end: ctx.end, mine: ctx.mine, enabled: true });
   const back = guests.filter(g => g.state === 'back').length;
+  const open = guests.filter(g => g.state === 'open').length;
   const pct = guests.length > 0 ? Math.round((back / guests.length) * 100) : null;
   return (
     <Gate loading={loading} error={error}>
@@ -227,7 +228,8 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
             items={[
               { label: words.t('Customers served'), value: String(guests.length) },
               { label: 'Booked again', value: String(back), note: pct != null ? `${pct}% of them` : undefined },
-              { label: 'Not yet', value: String(guests.length - back) },
+              { label: 'Not yet', value: String(open), note: open > 0 ? 'can still come back' : undefined },
+              { label: 'Did not come back', value: String(guests.length - back - open) },
             ]}
           />
           {guests.map((g, i) => (
@@ -242,8 +244,10 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
                 <Text style={[r.fact, { color: '#115e59', fontWeight: '700' }]}>
                   Came back {day(g.returnedOn)} · {dayCount(daysBetween(g.first, g.returnedOn))} later
                 </Text>
+              ) : g.state === 'open' ? (
+                <Fact>Not yet · until {day(g.until)}</Fact>
               ) : (
-                <Fact>Not yet</Fact>
+                <Fact>Did not come back</Fact>
               )}
               </View>
             </View>

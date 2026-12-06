@@ -342,7 +342,9 @@ function Checks({ start, end, rows, loading, navigation }: { start: string; end:
   }, [start, end, key]);
 
   const gaps = rows.filter(r => r.figures.some(f => f.shown === 'No data'));
-  const clear = found && !loading && !found.empty.length && !found.corrections && !gaps.length;
+  // Rebooking counts a customer who comes back within 60 days: until those days are over, the published rate stays as it was that day.
+  const provisional = rows.filter(r => r.figures.some(f => f.kpi === 'rebooking' && f.detail.endsWith('provisional')));
+  const clear = found && !loading && !found.empty.length && !found.corrections && !gaps.length && !provisional.length;
 
   return (
     <View style={s.card}>
@@ -374,6 +376,11 @@ function Checks({ start, end, rows, loading, navigation }: { start: string; end:
             <Text style={s.body}>
               • {gaps.length} {gaps.length === 1 ? 'person has' : 'people have'} a KPI with no data: {gaps.slice(0, 6).map(g => g.name).join(', ')}
               {gaps.length > 6 ? ` and ${gaps.length - 6} more` : ''}.
+            </Text>
+          ) : null}
+          {provisional.length > 0 ? (
+            <Text style={s.body}>
+              • Rebooking is provisional for {provisional.length} {provisional.length === 1 ? 'person' : 'people'}: customers can still come back within 60 days.
             </Text>
           ) : null}
         </View>

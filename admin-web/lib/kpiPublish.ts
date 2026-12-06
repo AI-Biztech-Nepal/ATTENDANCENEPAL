@@ -99,7 +99,7 @@ export type PersonData = {
   updated?: Map<string, string>;
 };
 
-type Read = { value: number | null; shown: string; detail: string };
+type Read = { value: number | null; shown: string; detail: string; /** A figure still growing: short of its target it is "in progress", not "below". */ running?: boolean };
 const NONE: Read = { value: null, shown: 'No data', detail: '' };
 
 function read(kpi: string, d: PersonData, settings: KpiSettings): Read {
@@ -137,7 +137,8 @@ function read(kpi: string, d: PersonData, settings: KpiSettings): Read {
     }
     case 'rebooking': {
       const pct = d.rebooking ? rebookingPct(d.rebooking) : null;
-      return pct == null ? NONE : { value: pct, shown: `${pct}%`, detail: `${d.rebooking!.back} of ${d.rebooking!.served} ${d.rebooking!.served === 1 ? words.one : words.many} booked again` };
+      const provisional = (d.rebooking?.open ?? 0) > 0;
+      return pct == null ? NONE : { value: pct, shown: `${pct}%`, detail: `${d.rebooking!.back} of ${d.rebooking!.served} ${d.rebooking!.served === 1 ? words.one : words.many} booked again${provisional ? ' · provisional' : ''}`, running: provisional };
     }
     case 'feedback': {
       const f = d.feedback;
@@ -155,7 +156,7 @@ export function buildFigures(items: PlanItem[], kpis: CatalogueKpi[], data: Pers
   const byId = new Map(kpis.map(k => [k.id, k]));
   return items.map(item => {
     const kpi = byId.get(item.kpi);
-    const now = read(item.kpi, data, settings);
+    const { running, ...now } = read(item.kpi, data, settings);
     return {
       kpi: item.kpi,
       name: kpi?.name ?? (FORM_KPIS[item.kpi]?.name || data.forms.get(item.kpi)?.label || 'Checklist'),
@@ -164,7 +165,7 @@ export function buildFigures(items: PlanItem[], kpis: CatalogueKpi[], data: Pers
       ...now,
       updated: now.value == null ? '' : ((isFormKpi(item.kpi) ? data.forms.get(item.kpi)?.updated : data.updated?.get(item.kpi)) ?? ''),
       target: item.target == null ? '' : targetText(kindOf(item.kpi), item.target, isAtMost(item)),
-      standing: item.target == null || now.shown === 'Not tracked' ? null : standing(now.value, item.target, isAtMost(item)),
+      standing: item.target == null || now.shown === 'Not tracked' ? null : standing(now.value, item.target, isAtMost(item), !!running),
     };
   });
 }

@@ -1,6 +1,7 @@
 // Ported from admin-web/lib/useRebookingKpi.ts — keep the two in step (see mobile-app/README.md, "Shared logic").
 import { useEffect, useState } from 'react';
 import { computeRebooking, type Rebooking } from './rebookingKpi';
+import { nepalTodayIso } from './shift';
 import { anyVisits, readVisits } from './rebookingVisits';
 import type { MonthRange } from './useServiceKpi';
 
@@ -22,7 +23,7 @@ export function useRebooking(start: string, end: string, enabled: boolean): { lo
     let live = true;
     (async () => {
       const { visits, error } = await readVisits({ from: start });
-      const byEmployee = computeRebooking(visits, start, end);
+      const byEmployee = computeRebooking(visits, start, end, nepalTodayIso());
       // Nobody has a customer in the month: then it holds no visit at all.
       const reason: RebookingReason = byEmployee.size > 0 || error ? null : 'none';
       if (live) setDone({ key, byEmployee: byEmployee.size > 0 ? byEmployee : null, reason, error });
@@ -65,8 +66,8 @@ export function usePersonRebooking(employeeId: string, cur: MonthRange, prev: Mo
       const keys = [...new Set(own.visits.map(v => v.customer_key))];
       const all = !own.error && keys.length ? await readVisits({ from: prev.start, keys }) : { visits: [], error: '' };
       const error = own.error || all.error;
-      const current = computeRebooking(all.visits, cur.start, cur.end).get(employeeId) ?? null;
-      const previous = computeRebooking(all.visits, prev.start, prev.end).get(employeeId) ?? null;
+      const current = computeRebooking(all.visits, cur.start, cur.end, nepalTodayIso()).get(employeeId) ?? null;
+      const previous = computeRebooking(all.visits, prev.start, prev.end, nepalTodayIso()).get(employeeId) ?? null;
       // Nothing to show for this person: is it because the month has nothing for anyone?
       const reason: RebookingReason = current || error || (await anyVisits(cur.start, cur.end)) ? null : 'none';
       if (live) setDone({ key, value: { current, previous, reason, error } });

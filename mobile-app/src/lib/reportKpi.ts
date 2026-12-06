@@ -3,13 +3,13 @@
 // with no network, so it can be tested on its own; useKpiReport.ts reads the rows. A guest is known by their reference
 // number in the Service log, never by name.
 
-import type { CustomerVisit } from './rebookingKpi';
+import { rebookingStanding, type CustomerVisit } from './rebookingKpi';
 
 /** The reports a card can open (the cards with a graph). */
 export type ReportKind = 'attendance' | 'services' | 'rebooking' | 'utilisation' | 'feedback' | 'nps' | 'colleagues';
 
-/** 'back' = came back (on any later day, with anyone); 'not_yet' = has not come back so far. */
-export type GuestState = 'back' | 'not_yet';
+/** 'back' = came back within 60 days (with anyone); 'open' = has not, and the 60 days are not over; 'lapsed' = has not, and they are. */
+export type GuestState = 'back' | 'open' | 'lapsed';
 
 /** A visit as the rebooking report reads it: one from the Service log also brings the customer's reference number. */
 export type ReportVisit = CustomerVisit & { id?: string; customer_ref?: string | null; updated_at?: string | null };
@@ -22,17 +22,19 @@ export type GuestLine = {
   /** The person's first service for this guest in the month, and how many they did for them in it. */
   first: string;
   visits: number;
-  /** The first later visit (with anyone), when there was one. */
+  /** The first later visit (with anyone) within 60 days, when there was one. */
   returnedOn: string | null;
+  /** The last day that would count as coming back. */
+  until: string;
   state: GuestState;
 };
 
 /**
  * The guests one person served in the month `start`..`end` and whether each came back, counted by the same rule as the
- * rebooking rate (see computeRebooking): a guest booked again when they have a service on any later day than the person's
- * first one for them, with anyone, with no time limit. `visits` should run from `start` with no end. Oldest first visit first.
+ * rebooking rate (see computeRebooking): a guest booked again when they have a service on a later day than the person's
+ * first one for them, with anyone, within 60 days of it. `visits` should run from `start` with no end. Oldest first visit first.
  */
-export function rebookingGuests(visits: ReportVisit[], employeeId: string, start: string, end: string): GuestLine[] {
+export function rebookingGuests(visits: ReportVisit[], employeeId: string, start: string, end: string, today: string): GuestLine[] {
   const days = new Map<string, string[]>();
   const mine = new Map<string, { first: string; visits: number; ref: string | null }>();
   for (const v of visits) {
@@ -50,9 +52,8 @@ export function rebookingGuests(visits: ReportVisit[], employeeId: string, start
   }
   const out: GuestLine[] = [];
   for (const [key, m] of mine) {
-    const later = (days.get(key) ?? []).filter(d => d > m.first).sort();
-    const returnedOn = later[0] ?? null;
-    out.push({ key, ref: m.ref, first: m.first, visits: m.visits, returnedOn, state: returnedOn ? 'back' : 'not_yet' });
+    const { state, returnedOn, until } = rebookingStanding(m.first, days.get(key) ?? [], today);
+    out.push({ key, ref: m.ref, first: m.first, visits: m.visits, returnedOn, until, state });
   }
   return out.sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : (a.ref ?? a.key).localeCompare(b.ref ?? b.key, undefined, { numeric: true })));
 }

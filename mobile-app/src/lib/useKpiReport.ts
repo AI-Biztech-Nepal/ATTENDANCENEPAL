@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { rebookingGuests, type GuestLine, type ReportVisit } from './reportKpi';
 import { fetchMyVisits } from './useMyKpi';
 import { readVisits } from './rebookingVisits';
+import { nepalTodayIso } from './shift';
 
 // What a report reads when its card is opened (components/kpi/KpiReports.tsx). Each hook reads nothing until `enabled`, and says
 // "loading" until its rows for exactly the person and days asked for have arrived. An employee cannot read the visits:
@@ -32,7 +33,7 @@ export function useReportRebooking(p: { employeeId: string; start: string; end: 
         const keys = [...new Set(own.visits.map(v => v.customer_key))];
         ({ visits, error } = !own.error && keys.length ? await readVisits({ from: start, keys }) : { visits: [], error: own.error });
       }
-      if (live) setDone({ key, guests: error ? [] : rebookingGuests(visits, employeeId, start, end), error });
+      if (live) setDone({ key, guests: error ? [] : rebookingGuests(visits, employeeId, start, end, nepalTodayIso()), error });
     })();
     return () => {
       live = false;

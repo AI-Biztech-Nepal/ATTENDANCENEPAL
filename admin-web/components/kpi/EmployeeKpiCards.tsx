@@ -525,6 +525,7 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
         rows={[
           { color: KPI_COLORS.accent, label: 'Booked again' },
           { color: KPI_COLORS.track, label: 'Not yet', bordered: true },
+          { color: KPI_COLORS.track, label: 'Did not come back', bordered: true },
         ]}
       />
     );
@@ -539,21 +540,31 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
         </div>
         <div className="mt-3.5 flex flex-col gap-2">
           <LegendRow color={KPI_COLORS.accent} label="Booked again" value={String(cur.back)} />
-          <LegendRow color={KPI_COLORS.track} bordered label="Not yet" value={String(cur.served - cur.back)} />
+          <LegendRow color={KPI_COLORS.track} bordered label="Not yet" value={String(cur.open)} />
+          <LegendRow color={KPI_COLORS.track} bordered label="Did not come back" value={String(cur.served - cur.back - cur.open)} />
         </div>
       </>
     );
   }
   const previousPct = data.previous ? rebookingPct(data.previous) : null;
   const currentPct = cur ? rebookingPct(cur) : null;
-  const footer =
+  // Customers who have not come back but still have days left: the rate can still rise.
+  const provisional = !notStarted && !data.loading && !data.error && (cur?.open ?? 0) > 0;
+  const compareLine =
     !notStarted && !data.loading && !data.error && !data.reason && currentPct != null && previousPct != null ? (
       <Compare change={compare(currentPct, previousPct, { name: previousName, unit: 'points', shown: `${previousPct}%` })} />
+    ) : null;
+  const footer =
+    provisional || compareLine ? (
+      <div className="flex flex-col gap-1">
+        {provisional && cur && <div>Provisional: {cur.open} can still come back</div>}
+        {compareLine}
+      </div>
     ) : null;
   return (
     <Card eyebrow={eyebrow} name={name} className={className} kpis={['rebooking']} footer={footer} report="rebooking" reportable={!data.loading && !data.error && !notStarted && !!cur}>
       {body}
-      <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} />
+      <TargetLine kpi="rebooking" value={currentPct} unknown={data.loading || !!data.error || notStarted} running={provisional} />
     </Card>
   );
 }
