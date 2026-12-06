@@ -12,7 +12,7 @@ import { Circle, Field, PickerField, Question } from './FormParts';
  * The colleague feedback form, built like the customer review form: who it is for, then numbered questions in boxes (1. a rating from 1 to 5 with a
  * word under each round number, 2. an optional comment). Anyone who works in the company can give it to anyone else, from an employee's own screen
  * or from an admin's. Sending feedback to someone who already has some from you this month replaces it, and the form says so; it can also be taken
- * back (deleted). The person and management see who gave it. Same as admin-web/components/kpi/GiveFeedbackDialog.tsx.
+ * back (deleted). Only the Admin sees who gave it. Same as admin-web/components/kpi/GiveFeedbackDialog.tsx.
  */
 export default function GiveFeedbackSheet({ colleagues, given, subjectId = '', onClose, onSent, onRemoved }: {
   /** Everyone feedback can be given to (feedback_colleagues()). */
@@ -81,7 +81,7 @@ export default function GiveFeedbackSheet({ colleagues, given, subjectId = '', o
   return (
     <Sheet
       title={person ? `Feedback for ${person.name}` : 'Give feedback'}
-      subtitle={`${person ? name : 'The person'} and management see your name with this feedback.`}
+      subtitle={'Only the Admin can see your name with this feedback.'}
       onClose={() => !busy && onClose()}
       footer={
         <>
