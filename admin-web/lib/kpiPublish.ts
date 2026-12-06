@@ -2,7 +2,7 @@
 // stands. A published figure is a copy, written out in words, so that nothing typed in or corrected later changes what
 // people were shown. Plain code with no network, so it can be tested on its own (MONTHS_MIGRATION holds the rules).
 
-import { attendanceRates, type AttendanceKpi } from './kpi';
+import { attendanceFigure, type AttendanceKpi } from './kpi';
 import { utilisationPct, type TaskCount } from './taskKpi';
 import { rebookingPct, type Rebooking } from './rebookingKpi';
 import { averageText, formWord, type FeedbackSummary } from './feedbackKpi';
@@ -123,13 +123,8 @@ function read(kpi: string, d: PersonData, settings: KpiSettings): Read {
       if (a && !a.tracked) return { value: null, shown: 'Not tracked', detail: 'Excused from attendance' };
       if (!a || a.expectedDays === 0) return NONE;
       // Present and on time, out of the working days: what a target is set on.
-      const both = Math.round(((a.presentDays - a.lateDays) / a.expectedDays) * 100);
-      const rates = attendanceRates(a);
-      return {
-        value: both,
-        shown: `${both}%`,
-        detail: `Present and on time · present ${rates.present}% · on time ${rates.onTime == null ? '–' : `${rates.onTime}%`} · ${a.presentDays} of ${a.expectedDays} days`,
-      };
+      const both = attendanceFigure(a) as number;
+      return { value: both, shown: `${both}%`, detail: `Present and on time on ${a.presentDays - a.lateDays} of ${a.expectedDays} working days` };
     }
     case 'services':
       return d.tasks ? { value: d.tasks.done, shown: String(d.tasks.done), detail: 'Tasks done' } : NONE;

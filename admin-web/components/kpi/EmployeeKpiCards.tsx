@@ -3,7 +3,7 @@
 import { createContext, useContext } from 'react';
 import { FORM_KPIS, STANDING_TEXT, formDetail, formFigure, formKpiGroup, isAtMost, isRunning, kindOf, standing, targetText, type PlanItem, type Standing } from '@/lib/kpiRoles';
 import type { FormValues } from '@/lib/useKpiRoles';
-import { attendanceRates, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
+import { attendanceFigure, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
 import { compare, compareServices, lowerFirst, type Change } from '@/lib/compareKpi';
 import { isKpiOn, type KpiId, type KpiSettings } from '@/lib/kpiSettings';
 import { numberText } from '@/lib/ownKpi';
@@ -369,8 +369,8 @@ function StarRows({ counts }: { counts: number[] }) {
   );
 }
 
-/** Attendance and punctuality: the month's working days as a pie of on time / late / absent, with the two
- * percentages beside it. The one KPI that is real so far; the others below wait for their input. */
+/** Attendance and punctuality: the month's working days as a pie of on time / late / absent, with the one figure
+ * (present and on time, out of the working days) beside it. The one KPI that is real so far; the others below wait for their input. */
 export function AttendanceCard({ eyebrow, name, current, previous, previousName, loading, notStarted, className = '' }: {
   /** The group's name and the KPI's name, as this company set them (see visibleGroups). */
   eyebrow: string;
@@ -384,11 +384,12 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   className?: string;
 }) {
   const mode = useCardMode();
+  // Present and on time, out of the working days: the figure shown, and the one the target is set on.
+  const both = current?.tracked ? attendanceFigure(current) : null;
   let body: React.ReactNode;
   if (loading || !current) body = <Message title="Loading…" />;
   else if (!current.tracked) body = <Message title="Not tracked" text={mode.mine ? 'You are excused from attendance.' : 'This person is excused from attendance.'} />;
   else {
-    const rates = attendanceRates(current);
     const onTime = current.presentDays - current.lateDays;
     const absent = current.expectedDays - current.presentDays;
     body = (
@@ -408,10 +409,7 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
           <LegendRow color={KPI_COLORS.warn} label="Late" value={dayCount(current.lateDays)} />
           <LegendRow color={KPI_COLORS.bad} label="Absent" value={dayCount(absent)} />
         </div>
-        <div className="flex flex-col gap-3.5">
-          <Stat big={rates.present == null ? '–' : `${rates.present}%`} label="present" />
-          <Stat big={rates.onTime == null ? '–' : `${rates.onTime}%`} label="on time" />
-        </div>
+        <Stat big={both == null ? '–' : `${both}%`} label="present and on time" />
       </div>
     );
   }
@@ -420,25 +418,14 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   if (!loading && previous?.tracked) {
     if (previous.expectedDays === 0) footer = `${previousName}: no working days`;
     else {
-      const pr = attendanceRates(previous);
-      const cr = current && current.tracked && current.expectedDays > 0 ? attendanceRates(current) : null;
-      footer =
-        cr && cr.present != null && pr.present != null ? (
-          <div className="flex flex-col gap-1">
-            <Compare label="Present" change={compare(cr.present, pr.present, { name: previousName, unit: 'points', shown: `${pr.present}%` })} />
-            {cr.onTime != null && pr.onTime != null && <Compare label="On time" change={compare(cr.onTime, pr.onTime, { name: previousName, unit: 'points', shown: `${pr.onTime}%` })} />}
-          </div>
-        ) : (
-          `${previousName}: ${pr.present}% present, ${pr.onTime == null ? '–' : `${pr.onTime}%`} on time`
-        );
+      const before = attendanceFigure(previous) as number;
+      footer = both != null ? <Compare change={compare(both, before, { name: previousName, unit: 'points', shown: `${before}%` })} /> : `${previousName}: ${before}%`;
     }
   }
-  // The target is on the days both present and on time, out of the working days.
-  const both = current?.tracked && current.expectedDays > 0 ? Math.round(((current.presentDays - current.lateDays) / current.expectedDays) * 100) : null;
   return (
     <Card eyebrow={eyebrow} name={name} className={className} kpis={['attendance']} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
       {body}
-      <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} detail={both == null || notStarted ? '' : `Present and on time: ${both}%`} />
+      <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} />
     </Card>
   );
 }

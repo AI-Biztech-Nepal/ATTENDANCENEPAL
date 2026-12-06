@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../theme';
 import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '../lib/calendar';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
-import { attendanceRates, otherCalendarSpan, visibleGroups, type AttendanceKpi, type KpiGroup } from '../lib/kpi';
+import { attendanceFigure, otherCalendarSpan, visibleGroups, type AttendanceKpi, type KpiGroup } from '../lib/kpi';
 import { isKpiOn } from '../lib/kpiSettings';
 import { problemsOf } from '../lib/kpiLoad';
 import { serviceWord } from '../lib/serviceKpi';
@@ -83,8 +83,7 @@ export default function KpisScreen({ navigation }: any) {
     switch (columnId) {
       case 'attendance': {
         if (!kpi || !kpi.tracked || kpi.expectedDays === 0) return null;
-        const { present, onTime } = attendanceRates(kpi);
-        return { big: `${present}% present`, small: `${onTime == null ? '–' : `${onTime}%`} on time` };
+        return { big: `${attendanceFigure(kpi)}%`, small: 'present and on time' };
       }
       case 'services': {
         if (tasks.loading || tasks.error || !tasks.byEmployee) return null;

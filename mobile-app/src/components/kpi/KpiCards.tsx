@@ -2,7 +2,7 @@ import React, { createContext, useContext } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Text as SvgText } from 'react-native-svg';
 import { colors } from '../../theme';
-import { attendanceRates, type AttendanceKpi, type KpiGroup } from '../../lib/kpi';
+import { attendanceFigure, type AttendanceKpi, type KpiGroup } from '../../lib/kpi';
 import { compare, compareServices, lowerFirst } from '../../lib/compareKpi';
 import { isKpiOn, type KpiId, type KpiSettings } from '../../lib/kpiSettings';
 import { numberText } from '../../lib/ownKpi';
@@ -201,11 +201,12 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   notStarted: boolean;
 }) {
   const mode = useCardMode();
+  // Present and on time, out of the working days: the figure shown, and the one the target is set on.
+  const both = current?.tracked ? attendanceFigure(current) : null;
   let body: React.ReactNode;
   if (loading || !current) body = <Message title="Loading…" />;
   else if (!current.tracked) body = <Message title="Not tracked" text={mode.mine ? 'You are excused from attendance.' : 'This person is excused from attendance.'} />;
   else {
-    const rates = attendanceRates(current);
     const onTime = current.presentDays - current.lateDays;
     const absent = current.expectedDays - current.presentDays;
     body = (
@@ -227,10 +228,7 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
           <LegendRow color={KPI_COLORS.warn} label="Late" value={dayCount(current.lateDays)} />
           <LegendRow color={KPI_COLORS.bad} label="Absent" value={dayCount(absent)} />
         </View>
-        <View style={{ flexDirection: 'row', gap: 36 }}>
-          <Stat big={rates.present == null ? '–' : `${rates.present}%`} label="present" />
-          <Stat big={rates.onTime == null ? '–' : `${rates.onTime}%`} label="on time" />
-        </View>
+        <Stat big={both == null ? '–' : `${both}%`} label="present and on time" />
       </View>
     );
   }
@@ -238,25 +236,14 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   if (!loading && previous?.tracked) {
     if (previous.expectedDays === 0) footer = `${previousName}: no working days`;
     else {
-      const pr = attendanceRates(previous);
-      const cr = current && current.tracked && current.expectedDays > 0 ? attendanceRates(current) : null;
-      footer =
-        cr && cr.present != null && pr.present != null ? (
-          <View style={{ gap: 4 }}>
-            <Compare label="Present" change={compare(cr.present, pr.present, { name: previousName, unit: 'points', shown: `${pr.present}%` })} />
-            {cr.onTime != null && pr.onTime != null && <Compare label="On time" change={compare(cr.onTime, pr.onTime, { name: previousName, unit: 'points', shown: `${pr.onTime}%` })} />}
-          </View>
-        ) : (
-          `${previousName}: ${pr.present}% present, ${pr.onTime == null ? '–' : `${pr.onTime}%`} on time`
-        );
+      const before = attendanceFigure(previous) as number;
+      footer = both != null ? <Compare change={compare(both, before, { name: previousName, unit: 'points', shown: `${before}%` })} /> : `${previousName}: ${before}%`;
     }
   }
-  // The target is on the days both present and on time, out of the working days.
-  const both = current?.tracked && current.expectedDays > 0 ? Math.round(((current.presentDays - current.lateDays) / current.expectedDays) * 100) : null;
   return (
     <Card eyebrow={eyebrow} name={name} kpis={['attendance']} footer={footer} report="attendance" reportable={!loading && !notStarted && !!current?.tracked}>
       {body}
-      <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} detail={both == null || notStarted ? '' : `Present and on time: ${both}%`} />
+      <TargetLine kpi="attendance" value={both} unknown={loading || !current || !current.tracked || notStarted} />
     </Card>
   );
 }

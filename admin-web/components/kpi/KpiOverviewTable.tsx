@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import Avatar from '@/components/Avatar';
-import { attendanceRates, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
+import { attendanceFigure, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
 import { serviceWord } from '@/lib/serviceKpi';
 import { rebookingPct, type Rebooking } from '@/lib/rebookingKpi';
 import type { RebookingReason } from '@/lib/useRebookingKpi';
@@ -160,16 +160,11 @@ function AttendanceCell({ kpi, notStarted }: { kpi: AttendanceKpi | undefined; n
       </td>
     );
   }
-  const { present, onTime } = attendanceRates(kpi);
-  const title = `Present ${kpi.presentDays} of ${kpi.expectedDays} working days, ${kpi.presentDays - kpi.lateDays} of ${kpi.presentDays} on time`;
+  const title = `Present and on time on ${kpi.presentDays - kpi.lateDays} of ${kpi.expectedDays} working days`;
   return (
     <td className={cell} title={title}>
-      <div className="text-sm font-extrabold tabular-nums text-ink">
-        {present}% <span className="text-[11.5px] font-medium text-slate-600">present</span>
-      </div>
-      <div className="mt-0.5 text-[13px] font-bold tabular-nums text-ink">
-        {onTime == null ? '–' : `${onTime}%`} <span className="text-[11.5px] font-medium text-slate-600">on time</span>
-      </div>
+      <div className="text-sm font-extrabold tabular-nums text-ink">{attendanceFigure(kpi)}%</div>
+      <div className="text-[11.5px] text-slate-600">present and on time</div>
     </td>
   );
 }

@@ -5,7 +5,7 @@ import ReportDialog from './ReportDialog';
 import { KPI_COLORS } from './KpiCharts';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatAdDate, formatTime } from '@/lib/calendar';
-import { attendanceRates, type AttendanceDayStatus, type AttendanceKpi } from '@/lib/kpi';
+import { attendanceFigure, type AttendanceDayStatus, type AttendanceKpi } from '@/lib/kpi';
 import { kpiLabel } from '@/lib/kpiSettings';
 import { useKpiSettings } from '@/lib/useKpiSettings';
 import { daysBetween } from '@/lib/rebookingKpi';
@@ -119,14 +119,14 @@ function AttendanceReport({ ctx }: { ctx: ReportContext }) {
   if (!a) return <Gate loading error="">{null}</Gate>;
   if (!a.tracked) return <Empty>{ctx.mine ? 'You are excused from attendance, so there is nothing to report.' : 'This person is excused from attendance, so there is nothing to report.'}</Empty>;
   const count = (s: AttendanceDayStatus) => a.days.filter(d => d.status === s).length;
-  const rates = attendanceRates(a);
+  const figure = attendanceFigure(a);
   return (
     <>
       <Tiles
         items={[
-          { label: 'On time', value: String(count('on_time')), note: rates.onTime != null ? `${rates.onTime}% of days at work` : undefined },
+          { label: 'On time', value: String(count('on_time')), note: figure != null ? `${figure}% of working days` : undefined },
           { label: 'Late', value: String(count('late')) },
-          { label: 'Absent', value: String(count('absent')), note: rates.present != null ? `${rates.present}% present` : undefined },
+          { label: 'Absent', value: String(count('absent')) },
           { label: 'On leave', value: String(count('leave')) },
         ]}
       />

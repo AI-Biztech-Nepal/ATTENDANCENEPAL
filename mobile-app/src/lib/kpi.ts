@@ -150,13 +150,9 @@ export type AttendanceKpi = {
   days: AttendanceDay[];
 };
 
-/** Whole-number percentages for the two lines in the cell; null when there is nothing to divide by. */
-export function attendanceRates(k: AttendanceKpi): { present: number | null; onTime: number | null } {
-  return {
-    present: k.expectedDays > 0 ? Math.round((k.presentDays / k.expectedDays) * 100) : null,
-    onTime: k.presentDays > 0 ? Math.round(((k.presentDays - k.lateDays) / k.presentDays) * 100) : null,
-  };
-}
+/** The one attendance figure: the days both present and on time, out of the working days, as a whole percent. The same number the
+ * target is set on and a published month keeps. null when there are no working days to divide by. */
+export const attendanceFigure = (k: AttendanceKpi): number | null => (k.expectedDays > 0 ? Math.round(((k.presentDays - k.lateDays) / k.expectedDays) * 100) : null);
 
 export type AttendanceInputs = {
   employees: Employee[];

@@ -30,7 +30,7 @@ export const DEFAULT_KPI_SETTINGS: KpiSettings = { word: 'customer', hoursPerDay
 
 /** What each KPI is called until the company renames it, where its numbers come from, and how they are shown. */
 export const KPI_INFO: Record<KpiId, { label: string; source: string; shownAs: string }> = {
-  attendance: { label: 'Attendance and punctuality', source: 'Automatic, from check-ins', shownAs: '% present and % on time' },
+  attendance: { label: 'Attendance and punctuality', source: 'Automatic, from check-ins', shownAs: '% present and on time' },
   services: { label: 'Services performed', source: 'Automatic, from tasks', shownAs: 'A number' },
   rebooking: { label: 'Rebooking rate', source: 'Service log, typed in', shownAs: '%' },
   utilisation: { label: 'Hour utilisation per day', source: 'Automatic, from tasks', shownAs: '% of the working day' },
