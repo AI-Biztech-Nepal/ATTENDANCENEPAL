@@ -10,7 +10,7 @@ import { useKpiMonths } from '@/lib/useKpiMonths';
 import type { Employee } from '@/lib/types';
 import type { FormId, FormSetup } from '@/lib/kpiForms';
 import { useFormSetup } from '@/lib/useFormSetup';
-import { loadOutletBranches } from '@/lib/outlet';
+import { loadOutletBranches, useOutletLockedMonths } from '@/lib/outlet';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 // The pieces the KPI data entry pages share (app/(admin)/kpi-data/...): a form with its errors under each box on one
@@ -127,7 +127,11 @@ export function FormMessages({ error, notice }: { error: string; notice: string 
 
 /** Shown when one of an entry's days is in a published month: what is typed counts once that month is reopened. */
 export function LockedNote({ days }: { days: string[] }) {
-  const { months } = useKpiMonths();
+  const { months: adminMonths } = useKpiMonths();
+  const { outlet } = useEntryScope();
+  const managerMonths = useOutletLockedMonths(outlet);
+  // An outlet manager cannot read the months table, so theirs come through outlet_locked_months().
+  const months = outlet ? managerMonths : adminMonths;
   const { system } = useCalendarSystem();
   const month = days.map(day => (day ? lockedMonth(months, day) : null)).find(Boolean);
   if (!month) return null;

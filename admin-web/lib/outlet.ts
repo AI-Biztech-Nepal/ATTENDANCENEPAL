@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import type { Employee } from './types';
+import type { KpiMonth } from './kpiPublish';
 
 // The outlet manager (20261206200000_outlet_manager.sql): an employee Admin or HR mark as the manager of their outlet. They read
 // their outlet's team through outlet_team(), which hands over a short list of columns, and never the employees table itself.
@@ -49,4 +50,21 @@ export async function loadOutletBranches(): Promise<{ id: string; name: string }
   if (!id) return [];
   const { data } = await supabase.from('branches').select('id, name').eq('id', id as string);
   return (data as { id: string; name: string }[] | null) ?? [];
+}
+
+/** The company's published months (first and last day), for the note on the entry pages: an entry for a day in one waits until the month is reopened. */
+export function useOutletLockedMonths(enabled: boolean): KpiMonth[] {
+  const [months, setMonths] = useState<KpiMonth[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    supabase.rpc('outlet_locked_months').then(({ data }) => {
+      // Only the two dates come over, which is all lockedMonth() reads besides the status.
+      if (live) setMonths(((data as { period_start: string; period_end: string }[] | null) ?? []).map(m => ({ ...m, status: 'published' }) as KpiMonth));
+    });
+    return () => {
+      live = false;
+    };
+  }, [enabled]);
+  return months;
 }

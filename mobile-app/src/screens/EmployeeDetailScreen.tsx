@@ -190,6 +190,7 @@ export default function EmployeeDetailScreen({ route }: any) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [managerError, setManagerError] = useState('');
   const [saved, setSaved] = useState(false);
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -246,6 +247,16 @@ export default function EmployeeDetailScreen({ route }: any) {
       .order('name')
       .then(({ data }) => setPeople((data as PersonOption[]) ?? []));
   }, [employeeId, reload]);
+
+  // Manager of the outlet (branch) this person is on: they then see that outlet's team, results, audits and complaints (look only).
+  async function toggleOutletManager() {
+    if (!employee) return;
+    setManagerError('');
+    if (!employee.is_outlet_manager && !employee.branch_id) return setManagerError('Choose a branch for this person first: an outlet manager manages the branch they are on.');
+    const { error: changeError } = await supabase.from('employees').update({ is_outlet_manager: !employee.is_outlet_manager }).eq('id', employee.id);
+    if (changeError) return setManagerError(`Could not save: ${changeError.message}`);
+    reload(false);
+  }
 
   const set = (key: FormKey) => (value: string) => {
     setSaved(false);
@@ -624,7 +635,16 @@ export default function EmployeeDetailScreen({ route }: any) {
           {!!employee.employment_type && <Badge tone="neutral">{employmentTypeLabel(employee.employment_type)}</Badge>}
           {!!employee.blood_group && <Badge tone="critical">Blood group {employee.blood_group}</Badge>}
           {employee.attendance_exempt && <Badge tone="neutral">Excused</Badge>}
+          {!!employee.is_outlet_manager && <Badge tone="neutral">Outlet manager</Badge>}
         </View>
+        <View style={styles.actionRow}>
+          <ActionButton label={employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'} onPress={toggleOutletManager} />
+        </View>
+        {!!managerError && (
+          <Text accessibilityRole="alert" style={{ marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.criticalText }}>
+            {managerError}
+          </Text>
+        )}
         {!!employee.resigned_at && <Text style={[styles.meta, { marginTop: 8 }]}>Last working date: {formatAdDate(employee.resigned_at, system)}</Text>}
         {(!!employee.phone || !!employee.email) && (
           <View style={styles.actionRow}>

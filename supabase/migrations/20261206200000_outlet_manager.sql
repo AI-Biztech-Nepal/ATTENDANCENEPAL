@@ -83,8 +83,20 @@ as $$
     and k.period_start = p_start and k.period_end = p_end and f.employee_id in (select outlet_team_ids())
 $$;
 
-revoke all on function my_outlet_id(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date) from public, anon;
-grant execute on function my_outlet_id(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date) to authenticated;
+-- The company's published months, so the entry pages can say an entry for one will wait until it is reopened (the months table itself stays closed to them).
+create or replace function outlet_locked_months()
+returns table (period_start date, period_end date)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select k.period_start, k.period_end from kpi_months k
+  where my_outlet_id() is not null and k.company_id = my_company_id() and k.status = 'published'
+$$;
+
+revoke all on function my_outlet_id(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date), outlet_locked_months() from public, anon;
+grant execute on function my_outlet_id(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date), outlet_locked_months() to authenticated;
 
 -- As in 20261203120000_kpi_month_release.sql, and a manager also reads a person at their outlet.
 create or replace function kpi_month_for(p_employee uuid, p_start date, p_end date)
