@@ -18,7 +18,7 @@ import {
 import type { Employee, LeaveRequest, Task, TaskStatus } from '@/lib/types';
 import DayStrip from './DayStrip';
 import StatusMark from './StatusMark';
-import { BLOCK_TONE, STATUS_LABEL, blockStatusText, isOverdue, showsElapsed } from './taskStyles';
+import { BLOCK_TONE, blockStatusText, isOverdue, showsElapsed, statusLabel } from './taskStyles';
 
 const LEAVE_HATCH = 'repeating-linear-gradient(135deg,#e2e8f0 0,#e2e8f0 6px,#f1f5f9 6px,#f1f5f9 12px)';
 /** The width one hour gets on a wide screen: a longer day makes the grid wider (and scroll) instead of squeezing the hours. */
@@ -334,7 +334,7 @@ function TimetableBlock({
         e.stopPropagation();
         onOpen();
       }}
-      aria-label={`${task.title}, ${employee.name}, ${formatSlot(slot)}, ${STATUS_LABEL[task.status]}${overdue ? ', overdue' : ''}${running ? ', timer on' : ''}. Open details`}
+      aria-label={`${task.title}, ${employee.name}, ${formatSlot(slot)}, ${statusLabel(task)}${overdue ? ', overdue' : ''}${running ? ', timer on' : ''}. Open details`}
       title={`${task.title} · ${formatSlot(slot)}`}
       style={{ gridColumn: `${colStart} / span ${span}`, gridRow: 1 }}
       className={`relative mx-[3px] flex min-w-0 cursor-pointer flex-col justify-center gap-[3px] overflow-hidden rounded-lg border py-2 text-left hover:brightness-95 ${tone.box} ${size === 'half' ? 'items-center px-1' : size === 'hour' ? 'px-2.5' : 'px-3'}`}

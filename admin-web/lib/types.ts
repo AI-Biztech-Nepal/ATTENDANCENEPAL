@@ -290,6 +290,8 @@ export type Task = {
   /** Set when a manager sent the finished task back to be done again: why, and when (20261203160000_task_reminders.sql). */
   rework_note?: string | null;
   rework_at?: string | null;
+  /** Staff submit this and a supervisor verifies it, so it does not finish by the clock (20261206180000_task_signoff.sql). */
+  needs_signoff?: boolean;
   submitted_at: string | null;
   reviewed_by: string | null;
   reviewed_at: string | null;

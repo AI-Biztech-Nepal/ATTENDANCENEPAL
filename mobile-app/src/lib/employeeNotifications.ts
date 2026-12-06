@@ -17,12 +17,12 @@ export type TaskNoticePayload = {
   start_time?: string | null;
   end_time?: string | null;
   /** A reminder (20261203160000_task_reminders.sql), sent as a 'task_changed' notice so an older app still understands it. */
-  event?: 'rework' | 'due_soon' | 'overdue';
-  /** Why it was sent back for rework. */
+  event?: 'rework' | 'due_soon' | 'overdue' | 'verified' | 'sent_back';
+  /** Why it was sent back (for rework, or by the supervisor who checks it). */
   reason?: string | null;
 };
 
-const REMINDER = { rework: 'Rework needed', due_soon: 'Due soon', overdue: 'Overdue' };
+const REMINDER = { rework: 'Rework needed', due_soon: 'Due soon', overdue: 'Overdue', verified: 'Verified', sent_back: 'Sent back' };
 
 export type EmployeeNotification = {
   id: string;
@@ -109,7 +109,7 @@ export function timeAgo(iso: string): string {
 
 /** The lines under a notification's title. */
 export function notificationLines(n: Pick<EmployeeNotification, 'kind' | 'payload'>, system: CalendarSystem): string[] {
-  if (isTaskNotice(n)) return [taskWhen(n.payload, system), ...(n.payload?.event === 'rework' && n.payload.reason ? [n.payload.reason] : [])];
+  if (isTaskNotice(n)) return [taskWhen(n.payload, system), ...((n.payload?.event === 'rework' || n.payload?.event === 'sent_back') && n.payload.reason ? [n.payload.reason] : [])];
   if (n.kind === 'exit_started') return ['Open your Exit tab to see the steps.'];
   return (n.payload?.changes ?? []).map(c => describeChange(c, system)).filter(Boolean);
 }

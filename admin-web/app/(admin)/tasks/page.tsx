@@ -510,7 +510,7 @@ export default function TasksPage() {
               disabled={submittedTasks.length === 0}
               className="min-h-[36px] rounded-full border border-amber-300 bg-amber-50 px-3.5 text-[13px] font-extrabold text-amber-800 disabled:opacity-60"
             >
-              {submittedTasks.length} need{submittedTasks.length === 1 ? 's' : ''} review
+              {submittedTasks.length} to verify
             </button>
             <a
               href="#not-scheduled"
@@ -524,7 +524,7 @@ export default function TasksPage() {
         </div>
 
         {showReviewList && submittedTasks.length > 0 && (
-          <section id="needs-review-list" aria-label="Tasks waiting for review" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+          <section id="needs-review-list" aria-label="Tasks waiting to be verified" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
             <ul className="divide-y divide-amber-100">
               {submittedTasks.map(t => {
                 const slot = taskSlot(t);

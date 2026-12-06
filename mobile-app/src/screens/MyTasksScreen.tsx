@@ -8,7 +8,7 @@ import { formatAdDate, formatDateTime } from '../lib/calendar';
 import { isMissingTable } from '../lib/kpiLoad';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalDateKey } from '../lib/shift';
-import { daysBetween, formatDuration, formatSlot, isMissed, isOverdue, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
+import { canSubmit, daysBetween, formatDuration, formatSlot, isMissed, isOverdue, isSentBack, slotEndMs, slotLength, slotStartMs, taskSlot, timeLeft, weekdayName, withTimeStatus } from '../lib/taskClock';
 
 type Kind = 'overdue' | 'working' | 'upcoming' | 'done';
 
@@ -21,6 +21,8 @@ const when = (t: Task) => `${t.due_date ?? '9999-12-31'}T${t.start_time ?? '99:9
 /** The employee's own tasks. The manager enters the work and the clock does the rest (a task starts when its time begins and is done when
  * its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is coming up,
  * and what is done. They can write a progress update on any of them, which changes nothing else. A new task is announced in the bell.
+ * The one exception: a task marked for sign-off does not finish by the clock. Once its day has come the employee presses Submit (with an
+ * optional note), and a supervisor verifies it or sends it back with a reason, which makes it theirs to do again.
  * Kept in step with admin-web/app/(employee)/my-tasks/page.tsx. */
 export default function MyTasksScreen() {
   const { system } = useCalendarSystem();
@@ -37,6 +39,11 @@ export default function MyTasksScreen() {
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState('');
+  // The sign-off task being submitted, and the note to go with it.
+  const [sending, setSending] = useState<Task | null>(null);
+  const [sendNote, setSendNote] = useState('');
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendError, setSendError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -89,9 +96,9 @@ export default function MyTasksScreen() {
   const today = nepalDateKey(new Date(clock).toISOString());
   const tasks = useMemo(() => rawTasks.map(t => withTimeStatus(t, clock)), [rawTasks, clock]);
   const overdue = useMemo(() => tasks.filter(t => isOverdue(t, today)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, today]);
-  const working = useMemo(() => tasks.filter(t => t.status === 'in_progress' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
+  const working = useMemo(() => tasks.filter(t => (t.status === 'in_progress' || isSentBack(t)) && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
   const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
-  const done = useMemo(() => tasks.filter(t => (t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected') && !overdue.includes(t)).sort((a, b) => when(b).localeCompare(when(a))), [tasks, overdue]);
+  const done = useMemo(() => tasks.filter(t => (t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected') && !isSentBack(t) && !overdue.includes(t)).sort((a, b) => when(b).localeCompare(when(a))), [tasks, overdue]);
 
   /** "Today", "Tomorrow" or "Fri 27 Nov 2026", then "· 2:00–3:00 PM · 1 h" when it has a time. */
   function whenText(t: Task): string {
@@ -124,25 +131,56 @@ export default function MyTasksScreen() {
     load();
   }
 
+  function openSubmit(t: Task) {
+    setSending(t);
+    setSendNote('');
+    setSendError('');
+  }
+
+  async function send() {
+    if (!sending || sendBusy) return;
+    setSendBusy(true);
+    setSendError('');
+    const { error } = await supabase.rpc('submit_task', { p_task_id: sending.id, p_work_notes: sendNote.trim() || null });
+    setSendBusy(false);
+    if (error) {
+      setSendError(`Could not submit it: ${error.message}`);
+      return;
+    }
+    setSending(null);
+    load();
+  }
+
   function card(t: Task, kind: Kind) {
     // Oldest first, so they read downwards.
     const mine = (updates ?? []).filter(u => u.task_id === t.id).reverse();
     const start = slotStartMs(t);
     const end = slotEndMs(t);
-    const pct = kind === 'working' && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
-    const left = kind === 'working' && end !== null ? Math.max(0, Math.ceil((end - clock) / 60000)) : null;
+    // A task a supervisor checks does not end with its time, so there is no countdown once the time is over.
+    const timeUp = !!t.needs_signoff && end !== null && clock >= end;
+    const pct = kind === 'working' && !timeUp && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
+    const left = kind === 'working' && !timeUp && end !== null ? Math.max(0, Math.ceil((end - clock) / 60000)) : null;
     const daysLate = kind === 'overdue' && t.due_date ? daysBetween(t.due_date, today) : null;
     return (
       <View key={t.id} style={[styles.card, kind === 'working' && styles.cardNow, kind === 'overdue' && styles.cardLate]}>
         <View style={styles.cardTop}>
-          <Text style={styles.title}>{t.title}</Text>
+          <Text style={styles.title}>
+            {t.title}
+            {t.needs_signoff ? <Text style={styles.signoff}>  Supervisor verifies</Text> : null}
+          </Text>
           {daysLate !== null && <Text style={[styles.tag, { color: colors.criticalText }]}>{isMissed(t) ? 'Marked not done' : daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</Text>}
-          {kind === 'done' && t.status === 'approved' && <Text style={[styles.tag, { color: colors.goodText }]}>✓ Done</Text>}
-          {kind === 'done' && t.status === 'submitted' && <Text style={[styles.tag, { color: colors.warningText }]}>Under review</Text>}
+          {kind === 'done' && t.status === 'approved' && <Text style={[styles.tag, { color: colors.goodText }]}>{t.needs_signoff ? '✓ Verified' : '✓ Done'}</Text>}
+          {kind === 'done' && t.status === 'submitted' && <Text style={[styles.tag, { color: colors.warningText }]}>Waiting to be verified</Text>}
           {kind === 'done' && t.status === 'rejected' && <Text style={[styles.tag, { color: colors.criticalText }]}>Sent back</Text>}
         </View>
         <Text style={styles.meta}>{whenText(t)}</Text>
         {t.description ? <Text style={styles.desc}>{t.description}</Text> : null}
+        {isSentBack(t) ? (
+          <Text style={styles.rework}>
+            <Text style={{ fontWeight: '800' }}>Sent back: </Text>
+            {t.review_note}
+          </Text>
+        ) : null}
         {kind !== 'done' && t.rework_at ? (
           <Text style={styles.rework}>
             <Text style={{ fontWeight: '800' }}>Sent back for rework: </Text>
@@ -156,6 +194,11 @@ export default function MyTasksScreen() {
             </View>
             <Text style={styles.left}>{timeLeft(left)}</Text>
           </View>
+        ) : null}
+        {canSubmit(t, today) ? (
+          <TouchableOpacity style={styles.submitBtn} onPress={() => openSubmit(t)} accessibilityRole="button" accessibilityLabel={`Submit ${t.title}`}>
+            <Text style={styles.postText}>Submit</Text>
+          </TouchableOpacity>
         ) : null}
         {updates ? (
           <View style={styles.updates}>
@@ -225,6 +268,26 @@ export default function MyTasksScreen() {
         {section('Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
         {section('Done', done, 'done', 'No finished tasks yet.', showAllDone ? done : done.slice(0, DONE_SHOWN))}
       </ScrollView>
+      <Modal visible={!!sending} transparent animationType="fade" onRequestClose={() => setSending(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <Text style={styles.sheetTitle} accessibilityRole="header">
+              Submit task
+            </Text>
+            <Text style={styles.meta}>{sending?.title}</Text>
+            <TextInput style={styles.input} value={sendNote} onChangeText={setSendNote} multiline autoFocus maxLength={500} accessibilityLabel="Note (optional)" placeholder="Note (optional)" placeholderTextColor={colors.slate400} />
+            {sendError ? <Text style={[styles.error, { marginTop: 10, marginBottom: 0 }]}>{sendError}</Text> : null}
+            <View style={styles.sheetActions}>
+              <TouchableOpacity style={styles.cancelBtn} onPress={() => setSending(null)} accessibilityRole="button">
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.postBtn, sendBusy && { opacity: 0.6 }]} onPress={send} disabled={sendBusy} accessibilityRole="button">
+                <Text style={styles.postText}>{sendBusy ? 'Submitting…' : 'Submit'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
       <Modal visible={!!writing} transparent animationType="fade" onRequestClose={() => setWriting(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
           <View style={styles.sheet}>
@@ -265,6 +328,8 @@ const styles = StyleSheet.create({
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   title: { fontSize: 15, fontWeight: '700', color: colors.ink, flex: 1 },
   tag: { fontSize: 12, fontWeight: '800' },
+  signoff: { fontSize: 12, fontWeight: '700', color: colors.slate500 },
+  submitBtn: { alignSelf: 'flex-start', minHeight: 44, backgroundColor: colors.accent, borderRadius: 10, paddingHorizontal: 20, justifyContent: 'center', marginTop: 12 },
   meta: { fontSize: 12, color: colors.slate500, marginTop: 3 },
   desc: { fontSize: 12, color: colors.slate500, marginTop: 6, lineHeight: 17 },
   rework: { fontSize: 12.5, lineHeight: 18, color: '#78350f', backgroundColor: '#fffbeb', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginTop: 8 },

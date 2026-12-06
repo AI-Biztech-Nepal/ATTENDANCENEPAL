@@ -96,6 +96,8 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
   const [employeeId, setEmployeeId] = useState(initial.employeeId);
   const [title, setTitle] = useState(scheduleTask?.title ?? '');
   const [description, setDescription] = useState('');
+  // Staff submit it and a supervisor verifies it, instead of it finishing by the clock.
+  const [needsSignoff, setNeedsSignoff] = useState(false);
   const [date, setDate] = useState(initial.date);
   const [start, setStart] = useState(() =>
     initial.startHour ?? (initial.employeeId ? firstFreeStart(tasks, initial.employeeId, initial.date, rangeWithTasks(companyRange, tasks, initial.date), scheduleTask?.id) : companyRange.start)
@@ -186,6 +188,8 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
         assigned_by: data.user?.id,
         title: title.trim(),
         description: description.trim() || null,
+        // Only when ticked, so assigning still works in a database that has not been given the column yet.
+        ...(needsSignoff ? { needs_signoff: true } : {}),
         ...when,
       });
       failure = insertError?.message;
@@ -299,6 +303,19 @@ export default function AssignTaskDialog({ range: companyRange, employees, tasks
               className="w-full rounded-[10px] border border-slate-300 bg-white px-3 py-2.5 text-sm text-ink"
             />
           </div>
+        )}
+
+        {!scheduleTask && (
+          <label className="mb-4 flex cursor-pointer items-start gap-2.5 text-sm font-semibold text-ink">
+            <input
+              id="assign-signoff"
+              type="checkbox"
+              checked={needsSignoff}
+              onChange={e => setNeedsSignoff(e.target.checked)}
+              className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-teal-700"
+            />
+            Staff submit this and a supervisor verifies it
+          </label>
         )}
 
         {rework && (

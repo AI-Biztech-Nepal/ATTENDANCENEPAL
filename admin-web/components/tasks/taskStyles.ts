@@ -1,4 +1,4 @@
-import { isMissed } from '@/lib/taskSchedule';
+import { isMissed, isSentBack } from '@/lib/taskSchedule';
 import type { Task, TaskStatus } from '@/lib/types';
 
 /** Status badge tones: grey = not started, blue = in progress, amber = sent in and waiting for review, green = completed,
@@ -43,13 +43,18 @@ export function showsElapsed(status: TaskStatus): boolean {
 }
 
 /** Marked not done, or still open after its day has gone by. */
-export function isOverdue(task: Pick<Task, 'status' | 'due_date' | 'submitted_at'>, today: string): boolean {
-  return isMissed(task) || (isOpen(task.status) && !!task.due_date && task.due_date < today);
+export function isOverdue(task: Pick<Task, 'status' | 'due_date' | 'submitted_at' | 'needs_signoff'>, today: string): boolean {
+  return isMissed(task) || ((isOpen(task.status) || isSentBack(task)) && !!task.due_date && task.due_date < today);
+}
+
+/** What a task is called: its status, except that one a supervisor sent back says so (it is stored as rejected, which reads "Not done"). */
+export function statusLabel(task: Pick<Task, 'status' | 'submitted_at' | 'needs_signoff'>): string {
+  return isSentBack(task) ? 'Sent back' : STATUS_LABEL[task.status];
 }
 
 /** The status line inside a timetable block. It has to fit, so a narrow block gets the short form. `span` is the block's width in hours. */
 export function blockStatusText(task: Task, today: string, span: number): string {
-  if (isOverdue(task, today)) return span >= 3 ? `${STATUS_LABEL[task.status]} · overdue` : 'Overdue';
-  if (task.status === 'submitted') return span >= 3 ? 'Submitted · needs review' : 'Submitted';
-  return STATUS_LABEL[task.status];
+  if (isOverdue(task, today)) return span >= 3 ? `${statusLabel(task)} · overdue` : 'Overdue';
+  if (task.status === 'submitted') return span >= 3 ? 'Submitted · to verify' : 'Submitted';
+  return statusLabel(task);
 }

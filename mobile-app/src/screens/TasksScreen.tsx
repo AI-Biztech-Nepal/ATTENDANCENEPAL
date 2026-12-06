@@ -8,7 +8,7 @@ import { colors } from '../theme';
 import Badge from '../components/Badge';
 import { formatAdDate, formatDateTime } from '../lib/calendar';
 import { loadProblem } from '../lib/kpiLoad';
-import { isMissed, isOverdue as overdueOn } from '../lib/taskClock';
+import { isMissed, isOverdue as overdueOn, isSentBack } from '../lib/taskClock';
 import { confirmAsync, notify } from '../components/hr/HrKit';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 
@@ -23,7 +23,7 @@ const FILTERS: (TaskStatus | 'All')[] = ['All', 'pending', 'in_progress', 'submi
 /** A status in words; 'rejected' is a task marked not done. */
 const words = (status: TaskStatus | 'All') => (status === 'rejected' ? 'not done' : status.replace('_', ' '));
 
-const EMPTY_FORM = { employee_id: '', title: '', description: '', due_date: '' };
+const EMPTY_FORM = { employee_id: '', title: '', description: '', due_date: '', needs_signoff: false };
 
 export default function TasksScreen() {
   const { system } = useCalendarSystem();
@@ -103,6 +103,8 @@ export default function TasksScreen() {
       title: form.title,
       description: form.description || null,
       due_date: form.due_date,
+      // Only when ticked, so assigning still works in a database that has not been given the column yet.
+      ...(form.needs_signoff ? { needs_signoff: true } : {}),
     });
     setSaving(false);
     if (error) {
@@ -123,16 +125,20 @@ export default function TasksScreen() {
     if (!reviewingTask) return;
     setBusyId(reviewingTask.id);
     const { data } = await supabase.auth.getUser();
-    await supabase
+    const { error } = await supabase
       .from('tasks')
       .update({
         status,
-        review_note: reviewNote || null,
+        review_note: reviewNote.trim() || null,
         reviewed_by: data.user?.id,
         reviewed_at: new Date().toISOString(),
       })
       .eq('id', reviewingTask.id);
     setBusyId(null);
+    if (error) {
+      notify('Not saved', error.message);
+      return;
+    }
     setReviewingTask(null);
     reload();
   }
@@ -166,10 +172,11 @@ export default function TasksScreen() {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
                   <Text style={styles.title}>{t.title}</Text>
                   {t.source === 'self' && <Badge tone="info">Self-assigned</Badge>}
+                  {t.needs_signoff && <Badge tone="info">Supervisor verifies</Badge>}
                 </View>
               </View>
               <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <Badge tone={STATUS_TONE[t.status]}>{words(t.status)}</Badge>
+                <Badge tone={STATUS_TONE[t.status]}>{isSentBack(t) ? 'sent back' : t.status === 'submitted' ? 'to verify' : words(t.status)}</Badge>
                 {isOverdue(t) && <Badge tone="critical">Overdue</Badge>}
               </View>
             </View>
@@ -191,7 +198,7 @@ export default function TasksScreen() {
             ) : null}
             {t.review_note ? (
               <Text style={styles.note}>
-                <Text style={styles.noteLabel}>Review note: </Text>
+                <Text style={styles.noteLabel}>{isSentBack(t) ? 'Why it was sent back: ' : 'Review note: '}</Text>
                 {t.review_note}
               </Text>
             ) : null}
@@ -209,7 +216,7 @@ export default function TasksScreen() {
             ) : null}
             {t.status === 'submitted' ? (
               <TouchableOpacity style={styles.reviewBtn} onPress={() => openReview(t)}>
-                <Text style={styles.reviewBtnText}>Review</Text>
+                <Text style={styles.reviewBtnText}>Verify</Text>
               </TouchableOpacity>
             ) : null}
           </View>
@@ -233,6 +240,16 @@ export default function TasksScreen() {
             <TextInput style={[styles.input, { height: 70 }]} multiline value={form.description} onChangeText={v => setForm(f => ({ ...f, description: v }))} />
             <Text style={styles.formLabel}>Deadline (YYYY-MM-DD)</Text>
             <TextInput style={styles.input} value={form.due_date} onChangeText={v => setForm(f => ({ ...f, due_date: v }))} placeholder="2026-08-20" />
+            <TouchableOpacity
+              style={styles.signoffRow}
+              onPress={() => setForm(f => ({ ...f, needs_signoff: !f.needs_signoff }))}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: form.needs_signoff }}
+              accessibilityLabel="Staff submit this and a supervisor verifies it"
+            >
+              <View style={[styles.box, form.needs_signoff && styles.boxOn]}>{form.needs_signoff ? <Text style={styles.tick}>✓</Text> : null}</View>
+              <Text style={styles.signoffText}>Staff submit this and a supervisor verifies it</Text>
+            </TouchableOpacity>
             {formError && <Text style={styles.errorText}>{formError}</Text>}
             <View style={styles.formActions}>
               <TouchableOpacity onPress={() => setShowForm(false)} style={styles.cancelBtn}>
@@ -271,7 +288,7 @@ export default function TasksScreen() {
       <Modal visible={!!reviewingTask} transparent animationType="fade" onRequestClose={() => setReviewingTask(null)}>
         <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setReviewingTask(null)}>
           <TouchableOpacity activeOpacity={1} style={styles.formSheet}>
-            <Text style={styles.formTitle}>Review Task</Text>
+            <Text style={styles.formTitle}>Verify Task</Text>
             {reviewingTask && (
               <>
                 <Text style={styles.reviewSub}>
@@ -283,17 +300,17 @@ export default function TasksScreen() {
                     {reviewingTask.work_notes}
                   </Text>
                 ) : null}
-                <Text style={styles.formLabel}>Review note (optional)</Text>
+                <Text style={styles.formLabel}>Note for {employeeName(reviewingTask.assigned_to)} (needed to send it back)</Text>
                 <TextInput style={[styles.input, { height: 60 }]} multiline value={reviewNote} onChangeText={setReviewNote} />
                 <View style={styles.formActions}>
                   <TouchableOpacity onPress={() => setReviewingTask(null)} style={styles.cancelBtn}>
                     <Text style={styles.cancelBtnText}>Cancel</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => review('rejected')} disabled={busyId === reviewingTask.id} style={styles.rejectBtn}>
-                    <Text style={styles.cancelBtnText}>Reject</Text>
+                  <TouchableOpacity onPress={() => review('rejected')} disabled={busyId === reviewingTask.id || !reviewNote.trim()} style={[styles.rejectBtn, !reviewNote.trim() && { opacity: 0.5 }]}>
+                    <Text style={styles.cancelBtnText}>Send back</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => review('approved')} disabled={busyId === reviewingTask.id} style={styles.approveBtn}>
-                    <Text style={styles.saveBtnText}>{busyId === reviewingTask.id ? 'Saving…' : 'Approve'}</Text>
+                    <Text style={styles.saveBtnText}>{busyId === reviewingTask.id ? 'Saving…' : 'Verify'}</Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -323,6 +340,11 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, color: colors.slate500, marginTop: 4 },
   noteLabel: { fontWeight: '700' },
   meta: { fontSize: 11, color: colors.slate500, marginTop: 6 },
+  signoffRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14, minHeight: 44 },
+  box: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, borderColor: colors.slate400, alignItems: 'center', justifyContent: 'center' },
+  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  tick: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  signoffText: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.ink },
   reviewBtn: { marginTop: 10, backgroundColor: colors.accent, borderRadius: 8, paddingVertical: 8, alignItems: 'center', alignSelf: 'flex-start', paddingHorizontal: 16 },
   reviewBtnText: { color: colors.white, fontSize: 12, fontWeight: '700' },
   markBtn: { marginTop: 10, minHeight: 44, borderWidth: 1, borderColor: colors.accent, borderRadius: 8, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14 },

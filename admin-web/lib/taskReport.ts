@@ -13,15 +13,16 @@
 // - On-time completion = tasks completed on time ÷ tasks due.
 
 import type { Employee, Task } from './types';
-import { addDays, daysBetween, isMissed, slotEndMs, withTimeStatus } from './taskSchedule';
+import { addDays, daysBetween, isMissed, isSentBack, slotEndMs, withTimeStatus } from './taskSchedule';
 import { taskDue } from './taskKpi';
 
 export const NO_TEAM = 'No department';
 
-export type ReportTask = Pick<Task, 'id' | 'title' | 'assigned_to' | 'status' | 'due_date' | 'start_time' | 'end_time' | 'submitted_at' | 'reviewed_at'>;
+export type ReportTask = Pick<Task, 'id' | 'title' | 'assigned_to' | 'status' | 'due_date' | 'start_time' | 'end_time' | 'submitted_at' | 'reviewed_at' | 'needs_signoff'>;
 
-/** The columns the report reads. */
-export const REPORT_COLUMNS = 'id, title, assigned_to, status, due_date, start_time, end_time, submitted_at, reviewed_at';
+/** The columns the report reads (id, title, assigned_to, status, due_date, start_time, end_time, submitted_at, reviewed_at, needs_signoff). All of
+ * them are asked for, not that list, so the report keeps working in a database that has no needs_signoff yet (20261206180000_task_signoff.sql). */
+export const REPORT_COLUMNS = '*';
 
 /** Where a task stands now. They do not overlap, so a team's buckets add up to its tasks. */
 export type Bucket = 'completed' | 'pending' | 'running' | 'overdue' | 'submitted' | 'rejected';
@@ -30,8 +31,12 @@ export function bucketOf(t: ReportTask, nowMs: number, today: string): Bucket {
   const status = withTimeStatus(t as Task, nowMs).status;
   if (status === 'approved') return 'completed';
   if (status === 'submitted') return 'submitted';
-  // Marked not done by a manager is overdue; one sent in and turned down (from before) keeps its own column.
-  if (status === 'rejected') return isMissed(t as Task) ? 'overdue' : 'rejected';
+  // Marked not done by a manager is overdue; one sent in and turned down (from before) keeps its own column. One a supervisor sent back is
+  // work still to do again: overdue once its day has gone by.
+  if (status === 'rejected') {
+    if (isSentBack(t as Task)) return t.due_date && t.due_date < today ? 'overdue' : 'running';
+    return isMissed(t as Task) ? 'overdue' : 'rejected';
+  }
   // Still open (pending or in progress) after its day.
   if (t.due_date && t.due_date < today) return 'overdue';
   return status === 'in_progress' ? 'running' : 'pending';

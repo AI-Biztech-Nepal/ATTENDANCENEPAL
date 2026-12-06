@@ -112,6 +112,17 @@ export function slotEndMs(task: Pick<Task, 'due_date' | 'start_time' | 'end_time
  * KPIs count it as due and not done. It is overdue until it is given a new time, marked done after all, or cancelled. */
 export const isMissed = (task: Pick<Task, 'status' | 'submitted_at'>) => task.status === 'rejected' && !task.submitted_at;
 
+/** A task a supervisor checks, sent in and sent back: stored as rejected with the time it was sent in, so it is told apart from one marked
+ * not done. The employee has to do it again and send it in again; until then it is open. */
+export const isSentBack = (task: Pick<Task, 'status' | 'submitted_at' | 'needs_signoff'>) => !!task.needs_signoff && task.status === 'rejected' && !!task.submitted_at;
+
+/** Whether the employee can send the task in now: it needs a supervisor's check, it is open (or was sent back), and its day has come. The database
+ * says the same in submit_task(). */
+export function canSubmit(task: Pick<Task, 'status' | 'submitted_at' | 'needs_signoff' | 'due_date'>, today: string): boolean {
+  const open = task.status === 'pending' || task.status === 'in_progress' || isSentBack(task);
+  return !!task.needs_signoff && open && (!task.due_date || task.due_date <= today);
+}
+
 /** Tasks run on the clock: nobody accepts or starts one. A task that is still to be done (pending or in progress) and has a time slot is
  * pending until its slot begins, in progress while the slot is running and completed once the slot's end has passed. This is the task as it
  * is to be shown at `nowMs`. Anything else (no slot, sent in, completed, rejected) comes back as it is. */
@@ -119,7 +130,8 @@ export function withTimeStatus<T extends Task>(task: T, nowMs: number): T {
   if (task.status !== 'pending' && task.status !== 'in_progress') return task;
   const end = slotEndMs(task);
   if (end === null) return task;
-  if (nowMs >= end) return { ...task, status: 'approved' };
+  // A task a supervisor checks is completed by nobody but the supervisor: its time being over changes nothing.
+  if (nowMs >= end && !task.needs_signoff) return { ...task, status: 'approved' };
   const start = slotStartMs(task);
   if (task.status === 'pending' && start !== null && nowMs >= start) return { ...task, status: 'in_progress' };
   return task;

@@ -9,7 +9,7 @@ import UpdateList, { UPDATE_MAX } from '@/components/tasks/UpdateList';
 import { formatAdDate } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { nepalDateKey } from '@/lib/shift';
-import { daysBetween, formatDuration, formatSlot, isMissed, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
+import { canSubmit, daysBetween, formatDuration, formatSlot, isMissed, isSentBack, relativeDayLabel, slotEndMs, slotLength, slotStartMs, taskSlot, weekdayName, withTimeStatus } from '@/lib/taskSchedule';
 import { bucketOf } from '@/lib/taskReport';
 import { isMissingTable } from '@/lib/kpiLoad';
 import type { Task, TaskUpdate } from '@/lib/types';
@@ -32,7 +32,9 @@ function timeLeft(minutes: number): string {
 
 /** The employee's own tasks. The manager enters the work and the clock does the rest (a task starts when its time begins and is done when
  * its time ends), so there is nothing to accept, start or finish here: what is overdue, what they are working on now, what is coming up,
- * and what is done. They can write a progress update on any of them, which changes nothing else. A new task is announced in the bell. */
+ * and what is done. They can write a progress update on any of them, which changes nothing else. A new task is announced in the bell.
+ * The one exception to "nothing to finish": a task marked for sign-off does not finish by the clock. Once its day has come the employee
+ * presses Submit (with an optional note), and a supervisor verifies it or sends it back with a reason, which makes it theirs to do again. */
 export default function MyTasksPage() {
   usePageTitle('My Tasks');
   const { system } = useCalendarSystem();
@@ -49,8 +51,13 @@ export default function MyTasksPage() {
   const [draft, setDraft] = useState('');
   const [posting, setPosting] = useState(false);
   const [postError, setPostError] = useState('');
-  // Goes up after an update is posted, so the lists are read again.
+  // Goes up after an update is posted or a task is submitted, so the lists are read again.
   const [posted, setPosted] = useState(0);
+  // The sign-off task being submitted, and the note to go with it.
+  const [sending, setSending] = useState<Task | null>(null);
+  const [sendNote, setSendNote] = useState('');
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendError, setSendError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -107,9 +114,9 @@ export default function MyTasksPage() {
   const tasks = useMemo(() => rawTasks.map(t => withTimeStatus(t, clock)), [rawTasks, clock]);
   // Marked not done, or a task with no time still open after its day (a timed one is done by the clock). The same rule as Task reports.
   const overdue = useMemo(() => tasks.filter(t => bucketOf(t, clock, today) === 'overdue').sort((a, b) => when(a).localeCompare(when(b))), [tasks, clock, today]);
-  const working = useMemo(() => tasks.filter(t => t.status === 'in_progress' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
+  const working = useMemo(() => tasks.filter(t => (t.status === 'in_progress' || isSentBack(t)) && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
   const upcoming = useMemo(() => tasks.filter(t => t.status === 'pending' && !overdue.includes(t)).sort((a, b) => when(a).localeCompare(when(b))), [tasks, overdue]);
-  const done = useMemo(() => tasks.filter(t => (t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected') && !overdue.includes(t)).sort((a, b) => when(b).localeCompare(when(a))), [tasks, overdue]);
+  const done = useMemo(() => tasks.filter(t => (t.status === 'approved' || t.status === 'submitted' || t.status === 'rejected') && !isSentBack(t) && !overdue.includes(t)).sort((a, b) => when(b).localeCompare(when(a))), [tasks, overdue]);
   const doneShown = showAllDone ? done : done.slice(0, DONE_SHOWN);
 
   /** "Today", "Tomorrow" or "Fri 27 Nov 2026", then "· 2:00–3:00 PM · 1 h" when it has a time. */
@@ -144,32 +151,63 @@ export default function MyTasksPage() {
     setPosted(n => n + 1);
   }
 
+  function openSubmit(t: Task) {
+    setSending(t);
+    setSendNote('');
+    setSendError('');
+  }
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!sending || sendBusy) return;
+    setSendBusy(true);
+    setSendError('');
+    const { error } = await supabase.rpc('submit_task', { p_task_id: sending.id, p_work_notes: sendNote.trim() || null });
+    setSendBusy(false);
+    if (error) {
+      setSendError(`Could not submit it: ${error.message}`);
+      return;
+    }
+    setSending(null);
+    setPosted(n => n + 1);
+  }
+
   function card(t: Task, kind: Kind) {
     // Oldest first, so they read downwards.
     const mine = (updates ?? []).filter(u => u.task_id === t.id).reverse();
     const start = slotStartMs(t);
     const end = slotEndMs(t);
-    const pct = kind === 'working' && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
-    const left = kind === 'working' && end !== null ? Math.max(0, Math.ceil((end - clock) / 60000)) : null;
+    // A task a supervisor checks does not end with its time, so there is no countdown once the time is over.
+    const timeUp = !!t.needs_signoff && end !== null && clock >= end;
+    const pct = kind === 'working' && !timeUp && start !== null && end !== null ? Math.min(100, Math.max(0, Math.round(((clock - start) / (end - start)) * 100))) : null;
+    const left = kind === 'working' && !timeUp && end !== null ? Math.max(0, Math.ceil((end - clock) / 60000)) : null;
     const daysLate = kind === 'overdue' && t.due_date ? daysBetween(t.due_date, today) : null;
     return (
       <li key={t.id} className={`rounded-xl border bg-white p-4 shadow-sm ${kind === 'overdue' ? 'border-rose-300' : kind === 'working' ? 'border-accent' : 'border-slate-200'}`}>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <h3 className="min-w-0 text-[15px] font-semibold text-ink">{t.title}</h3>
+          <h3 className="min-w-0 text-[15px] font-semibold text-ink">
+            {t.title}
+            {t.needs_signoff && <span className="ml-2 align-middle text-xs font-bold text-slate-600">Supervisor verifies</span>}
+          </h3>
           {daysLate !== null && <span className="text-xs font-bold text-rose-700">{isMissed(t) ? 'Marked not done' : daysLate === 1 ? '1 day overdue' : `${daysLate} days overdue`}</span>}
           {kind === 'done' && t.status === 'approved' && (
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true">
                 <path d="m5 12.5 4.5 4.5L19 7.5" />
               </svg>
-              Done
+              {t.needs_signoff ? 'Verified' : 'Done'}
             </span>
           )}
-          {kind === 'done' && t.status === 'submitted' && <span className="text-xs font-bold text-amber-700">Under review</span>}
+          {kind === 'done' && t.status === 'submitted' && <span className="text-xs font-bold text-amber-700">Waiting to be verified</span>}
           {kind === 'done' && t.status === 'rejected' && <span className="text-xs font-bold text-rose-700">Sent back</span>}
         </div>
         <p className="mt-0.5 text-[13px] tabular-nums text-slate-600">{whenText(t)}</p>
         {t.description && <p className="mt-1.5 text-[13px] leading-relaxed text-slate-600">{t.description}</p>}
+        {isSentBack(t) && (
+          <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900">
+            <b>Sent back:</b> {t.review_note}
+          </p>
+        )}
         {kind !== 'done' && t.rework_at && (
           <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] leading-relaxed text-amber-900">
             <b>Sent back for rework:</b> {t.rework_note}
@@ -182,6 +220,11 @@ export default function MyTasksPage() {
             </div>
             <p className="mt-1 text-xs font-semibold text-slate-600">{timeLeft(left)}</p>
           </div>
+        )}
+        {canSubmit(t, today) && (
+          <button type="button" onClick={() => openSubmit(t)} aria-label={`Submit ${t.title}`} className="mt-3 min-h-[44px] rounded-lg bg-accent px-5 text-sm font-extrabold text-white hover:opacity-90">
+            Submit
+          </button>
         )}
         {updates && (
           <div className="mt-3 grid justify-items-start gap-2">
@@ -241,6 +284,14 @@ export default function MyTasksPage() {
         {section('tasks-upcoming', 'Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
         {section('tasks-done', 'Done', done, 'done', 'No finished tasks yet.', doneShown)}
       </div>
+      {sending && (
+        <FormDialog title="Submit task" note={sending.title} onSubmit={send} onClose={() => setSending(null)} saving={sendBusy} savingLabel="Submitting…" submitLabel="Submit" error={sendError}>
+          <label htmlFor="task-submit-note" className="mb-1.5 block text-sm font-semibold text-ink">
+            Note <span className="font-normal text-slate-600">(optional)</span>
+          </label>
+          <textarea id="task-submit-note" autoFocus rows={4} maxLength={UPDATE_MAX} value={sendNote} onChange={e => setSendNote(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-ink" />
+        </FormDialog>
+      )}
       {writing && (
         <FormDialog title="Progress update" note={writing.title} onSubmit={post} onClose={() => setWriting(null)} saving={posting} savingLabel="Posting…" submitLabel="Post update" submitDisabled={!draft.trim()} error={postError}>
           <label htmlFor="task-update" className="mb-1.5 block text-sm font-semibold text-ink">

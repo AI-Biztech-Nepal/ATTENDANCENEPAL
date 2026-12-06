@@ -10,9 +10,9 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatHoursMinutes } from '@/lib/shift';
 import { loadProblem } from '@/lib/kpiLoad';
 import { scheduledLog } from '@/lib/taskHours';
-import { formatDuration, formatSlot, isMissed, slotLength, taskSlot, weekdayName } from '@/lib/taskSchedule';
+import { formatDuration, formatSlot, isMissed, isSentBack, slotLength, taskSlot, weekdayName } from '@/lib/taskSchedule';
 import type { Employee, Task, TaskTimeLog, TaskUpdate } from '@/lib/types';
-import { STATUS_LABEL, STATUS_TONE, isOverdue } from './taskStyles';
+import { STATUS_TONE, isOverdue, statusLabel } from './taskStyles';
 import UpdateList, { UPDATES_FILE } from './UpdateList';
 
 type Props = {
@@ -22,7 +22,7 @@ type Props = {
   nameOf: (employeeId: string) => string;
   today: string;
   onClose: () => void;
-  /** Approve or reject a submitted task. Resolves to an error message, or null when it worked. */
+  /** Verify ('approved') or send back ('rejected', with the reason as the note) a submitted task. Resolves to an error message, or null when it worked. */
   onReview: (task: Task, status: 'approved' | 'rejected', note: string) => Promise<string | null>;
   /** "Pick a time" for a task that has no slot yet. */
   onPickTime: (task: Task) => void;
@@ -119,9 +119,11 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
   const trackedPct = scheduledMinutes > 0 ? Math.min(100, Math.round((trackedMinutes / scheduledMinutes) * 100)) : 0;
 
   const missed = isMissed(task);
-  const canCancel = task.status === 'pending' || task.status === 'in_progress' || task.status === 'submitted' || missed;
+  const sentBack = isSentBack(task);
+  const canCancel = task.status === 'pending' || task.status === 'in_progress' || task.status === 'submitted' || missed || sentBack;
   // Someone who has left cannot be given the work again.
-  const canRework = (task.status === 'approved' || (task.status === 'rejected' && !missed)) && employee?.status === 'active';
+  // A task a supervisor sent back is already the employee's to do again, so it is not sent back a second time.
+  const canRework = (task.status === 'approved' || (task.status === 'rejected' && !missed && !sentBack)) && employee?.status === 'active';
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState<string | null>(null);
 
@@ -205,8 +207,9 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
           {task.title}
         </h2>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={STATUS_TONE[task.status]}>{task.status === 'submitted' ? 'Submitted · needs review' : STATUS_LABEL[task.status]}</Badge>
+          <Badge tone={STATUS_TONE[task.status]}>{task.status === 'submitted' ? 'Submitted · to verify' : statusLabel(task)}</Badge>
           {overdue && <Badge tone="critical">Overdue</Badge>}
+          {task.needs_signoff && <Badge tone="info">Supervisor verifies</Badge>}
           {task.source === 'self' && <Badge tone="info">Self-assigned</Badge>}
         </div>
 
@@ -336,18 +339,18 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
 
         {task.review_note && (
           <section aria-labelledby="task-detail-review-note" className="mt-5">
-            <h3 id="task-detail-review-note" className="mb-1.5 text-sm font-extrabold text-ink">Review note</h3>
+            <h3 id="task-detail-review-note" className="mb-1.5 text-sm font-extrabold text-ink">{sentBack ? 'Why it was sent back' : 'Review note'}</h3>
             <p className="text-sm leading-relaxed text-slate-700">{task.review_note}</p>
           </section>
         )}
 
         {task.status === 'submitted' && (
           <section aria-labelledby="task-detail-review" className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-5">
-            <h3 id="task-detail-review" className="mb-3.5 text-[15px] font-extrabold text-ink">Review</h3>
+            <h3 id="task-detail-review" className="mb-3.5 text-[15px] font-extrabold text-ink">Verify</h3>
             {error && <p role="alert" className="mb-3 text-sm text-critical-text">{error}</p>}
             <div className="mb-4">
               <label htmlFor="task-detail-note-input" className={LABEL}>
-                Review note <span className="font-medium text-slate-600">(optional)</span>
+                Note for {employee?.name ?? 'the employee'} <span className="font-medium text-slate-600">(needed to send it back)</span>
               </label>
               <textarea
                 id="task-detail-note-input"
@@ -360,11 +363,11 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
             <div className="flex justify-end gap-2.5">
               <button
                 type="button"
-                disabled={busy !== null}
+                disabled={busy !== null || note.trim().length === 0}
                 onClick={() => review('rejected')}
                 className="min-h-[44px] rounded-[10px] border border-slate-300 bg-white px-5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
-                {busy === 'rejected' ? 'Saving…' : 'Reject'}
+                {busy === 'rejected' ? 'Saving…' : 'Send back'}
               </button>
               <button
                 type="button"
@@ -372,7 +375,7 @@ export default function TaskDetailPanel({ task, employee, nameOf, today, onClose
                 onClick={() => review('approved')}
                 className="min-h-[44px] rounded-[10px] bg-teal-700 px-6 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-50"
               >
-                {busy === 'approved' ? 'Saving…' : 'Approve'}
+                {busy === 'approved' ? 'Saving…' : 'Verify'}
               </button>
             </div>
           </section>

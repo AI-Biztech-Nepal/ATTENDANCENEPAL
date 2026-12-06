@@ -7,7 +7,7 @@ import { formatDuration, formatSlot, isOnLeave, taskSlot, weekdayName } from '@/
 import { MAX_CHIPS, weekLoad, weekTasksFor, type DayNote } from '@/lib/taskWeek';
 import type { Employee, LeaveRequest, Task, TaskStatus } from '@/lib/types';
 import StatusMark from './StatusMark';
-import { BLOCK_TONE, STATUS_LABEL, isOverdue } from './taskStyles';
+import { BLOCK_TONE, isOverdue, statusLabel } from './taskStyles';
 
 const LEAVE_HATCH = 'repeating-linear-gradient(135deg,#e2e8f0 0,#e2e8f0 6px,#f1f5f9 6px,#f1f5f9 12px)';
 const NAME_PX = 232;
@@ -241,7 +241,7 @@ export default function TaskWeek({ dates, today, employees, tasks, leaves, notes
                             <span className={`mt-0.5 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.06em] ${isOverdue(t, today) ? 'text-rose-700' : tone.label}`}>
                               <StatusMark status={t.status} running={runningTaskIds.has(t.id)} />
                               <span className="truncate">
-                                {emp.name} · {STATUS_LABEL[t.status]}
+                                {emp.name} · {statusLabel(t)}
                               </span>
                             </span>
                           </span>
@@ -276,8 +276,8 @@ function WeekChip({ task, employee, date, today, running, text, onOpen }: { task
         e.stopPropagation();
         onOpen();
       }}
-      aria-label={`${task.title}, ${employee.name}, ${text}${slot ? `, ${formatSlot(slot)}` : ''}, ${STATUS_LABEL[task.status]}${overdue ? ', overdue' : ''}${running ? ', timer on' : ''}. Open details`}
-      title={`${task.title} · ${slot ? formatSlot(slot) : ''} · ${STATUS_LABEL[task.status]}`}
+      aria-label={`${task.title}, ${employee.name}, ${text}${slot ? `, ${formatSlot(slot)}` : ''}, ${statusLabel(task)}${overdue ? ', overdue' : ''}${running ? ', timer on' : ''}. Open details`}
+      title={`${task.title} · ${slot ? formatSlot(slot) : ''} · ${statusLabel(task)}`}
       data-date={date}
       className={`flex min-w-0 flex-col gap-0.5 rounded-md border px-2 py-1 text-left hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 ${tone.box}`}
     >
