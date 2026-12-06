@@ -4,6 +4,7 @@ import { CalendarSystemProvider } from '@/lib/calendarSystem';
 import { ConfirmProvider } from '@/components/ConfirmDialog';
 import { ToastProvider } from '@/components/Toast';
 import ChunkErrorReload from '@/components/ChunkErrorReload';
+import InactivityLogout from '@/components/InactivityLogout';
 
 export const metadata: Metadata = {
   title: 'Attendance Nepal Admin',
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body>
         <ChunkErrorReload />
+        <InactivityLogout />
         <CalendarSystemProvider>
           <ConfirmProvider>
             <ToastProvider>{children}</ToastProvider>
