@@ -13,7 +13,7 @@ import { hoursText, utilisationPct, type Utilisation } from '@/lib/serviceLog';
 import { rebookingPct } from '@/lib/rebookingKpi';
 import { averageText, feedbackState, formWord } from '@/lib/feedbackKpi';
 import { npsState, scoreText, scoreWords, sharePct } from '@/lib/npsKpi';
-import { RELATION_OF_KPI, reviewWord, roleState } from '@/lib/colleagueKpi';
+import { PEERS_WAIT, RELATION_OF_KPI, reviewWord, roleState } from '@/lib/colleagueKpi';
 import type { PersonColleagues } from '@/lib/useColleagueKpi';
 import type { PersonFeedback } from '@/lib/useFeedbackKpi';
 import Link from 'next/link';
@@ -837,7 +837,7 @@ export function ColleagueCard({ group, settings, data, previousName, notStarted,
           const last = roleState(data.previous?.[relation]);
           let meta: string;
           if (data.error) meta = UNREAD.title;
-          else if (state.kind === 'none') meta = '';
+          else if (state.kind === 'none') meta = id === 'peers' && data.peersHidden ? PEERS_WAIT : '';
           else meta = `${state.given} ${reviewWord(state.given)}${last.kind === 'ok' ? ` · ${lowerFirst(compare(state.average, last.average, { name: previousName, unit: 'rating' }).text)}` : ''}`;
           return (
             <div key={id} className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-slate-200 py-3">

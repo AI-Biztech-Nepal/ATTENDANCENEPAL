@@ -64,4 +64,9 @@ export function roleState(summary: RoleSummary | null | undefined): RoleState {
   return { kind: 'ok', average: summary.average, given: summary.given };
 }
 
+/** Peer feedback is hidden from the person it is about until this many peers have reviewed them in a published month (the owner's
+ * document, A-02: so no one can work out who rated them). Kept in step with my_peers_enough() in the database. */
+export const PEER_MINIMUM = 3;
+export const PEERS_WAIT = `Shown once ${PEER_MINIMUM} peers have reviewed`;
+
 export const reviewWord = (n: number) => (n === 1 ? 'review' : 'reviews');

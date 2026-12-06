@@ -17,6 +17,7 @@ import { useFeedbackAbout, useMyCustomerForms, useMyFeedback, type FeedbackRead,
 import { averageText, formWord, summariseRatings } from '../../lib/feedbackKpi';
 import { scoreText, summariseNps } from '../../lib/npsKpi';
 import { RELATION_LABEL, feedbackCount, ratingWord, summariseReport } from '../../lib/colleagueFeedback';
+import { PEERS_WAIT, PEER_MINIMUM } from '../../lib/colleagueKpi';
 import type { GuestAnchor } from '../../lib/guestHistory';
 import { GiverLabel, NamesProblem } from './FeedbackReport';
 import { GuestHistoryBody, GuestName, GuestOpenContext } from './GuestHistory';
@@ -420,10 +421,10 @@ function ColleagueBody({ read, ctx }: { read: FeedbackRead; ctx: ReportContext }
   return (
     <Gate loading={read.loading} error={read.error}>
       {read.items.length === 0 ? (
-        <Empty>{`No feedback from colleagues ${ctx.mine ? 'for you ' : ''}in ${ctx.monthLabel}.`}</Empty>
+        <Empty>{read.peersHidden ? `Peer feedback is shown once ${PEER_MINIMUM} peers have reviewed you.` : `No feedback from colleagues ${ctx.mine ? 'for you ' : ''}in ${ctx.monthLabel}.`}</Empty>
       ) : (
         <View>
-          <Tiles items={report.roles.map(x => ({ label: RELATION_LABEL[x.relation], value: x.average != null ? `${x.average.toFixed(1)} / 5` : '–', note: x.count > 0 ? `${x.count} ${x.count === 1 ? 'review' : 'reviews'}` : 'none' }))} />
+          <Tiles items={report.roles.map(x => ({ label: RELATION_LABEL[x.relation], value: x.average != null ? `${x.average.toFixed(1)} / 5` : '–', note: x.count > 0 ? `${x.count} ${x.count === 1 ? 'review' : 'reviews'}` : x.relation === 'peer' && read.peersHidden ? PEERS_WAIT : 'none' }))} />
           <Heading>{feedbackCount(report.count)}</Heading>
           <NamesProblem text={read.namesError} />
           {read.items.map(i => (

@@ -4,6 +4,7 @@ import { useCalendarSystem } from '@/lib/calendarSystem';
 import { formatAdDate } from '@/lib/calendar';
 import { RELATION_FROM, RELATION_LABEL, RELATION_ONE, feedbackCount, giverWords, ratingWord, summariseReport, type FeedbackItem } from '@/lib/colleagueFeedback';
 import { averageText, formWord, summariseRatings } from '@/lib/feedbackKpi';
+import { PEERS_WAIT, PEER_MINIMUM } from '@/lib/colleagueKpi';
 import type { FeedbackRead, MyCustomerForm } from '@/lib/useFeedback';
 
 const CARD = 'rounded-xl border border-slate-200 bg-white shadow-sm';
@@ -96,7 +97,7 @@ export function FeedbackReport({ title, periodLabel, read, subject, actions, onR
                   {r.average == null ? <span aria-label="No feedback">–</span> : r.average.toFixed(1)}
                   {r.average != null && <span className="text-[13px] font-semibold text-slate-600"> / 5</span>}
                 </span>
-                <span className="text-[12px] text-slate-600">{r.count === 0 ? 'No feedback' : `${r.count} ${r.count === 1 ? 'review' : 'reviews'}`}</span>
+                <span className="text-[12px] text-slate-600">{r.count === 0 ? (r.relation === 'peer' && read.peersHidden ? PEERS_WAIT : 'No feedback') : `${r.count} ${r.count === 1 ? 'review' : 'reviews'}`}</span>
               </li>
             ))}
           </ul>
@@ -104,7 +105,7 @@ export function FeedbackReport({ title, periodLabel, read, subject, actions, onR
           {read.items.length > 0 && <NamesProblem text={read.namesError} />}
           {read.items.length === 0 ? (
             <p className="m-0 px-5 py-8 text-center text-sm text-slate-600 sm:px-7">
-              Nobody has given {who} feedback in {periodLabel} yet.
+              {read.peersHidden ? `Peer feedback is shown once ${PEER_MINIMUM} peers have reviewed ${who}.` : `Nobody has given ${who} feedback in ${periodLabel} yet.`}
             </p>
           ) : (
             <ol aria-label={`What colleagues said in ${periodLabel}`} className="m-0 list-none p-0">

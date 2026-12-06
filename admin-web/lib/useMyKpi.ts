@@ -101,7 +101,7 @@ export function useMyColleagues(cur: MonthRange, prev: MonthRange, enabled = tru
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    supabase.rpc('my_feedback_received', { p_from: prev.start, p_to: cur.end }).then(({ data, error }) => {
+    Promise.all([supabase.rpc('my_feedback_received', { p_from: prev.start, p_to: cur.end }), supabase.rpc('my_peer_feedback_hidden', { p_from: prev.start, p_to: cur.end })]).then(([{ data, error }, held]) => {
       if (!live) return;
       if (error) {
         setDone({ key, value: { current: undefined, previous: undefined, error: loadProblem('the colleague feedback', error as Failure, MIGRATION.reviews) } });
@@ -110,7 +110,7 @@ export function useMyColleagues(cur: MonthRange, prev: MonthRange, enabled = tru
       const rows = (data as { relation: FeedbackRelation; rating: number | null; given_on: string }[] | null) ?? [];
       const rolesIn = (r: MonthRange): Roles | undefined =>
         summariseFeedback(rows.filter(x => x.given_on >= r.start && x.given_on <= r.end).map(x => ({ subject_id: 'me', relation: x.relation, rating: x.rating }))).get('me');
-      setDone({ key, value: { current: rolesIn(cur), previous: rolesIn(prev), error: '' } });
+      setDone({ key, value: { current: rolesIn(cur), previous: rolesIn(prev), error: '', peersHidden: held.data === true } });
     });
     return () => {
       live = false;

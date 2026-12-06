@@ -5,6 +5,7 @@ import { formatAdDate } from '../../lib/calendar';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
 import { RELATION_FROM, RELATION_LABEL, RELATION_ONE, feedbackCount, giverWords, ratingWord, summariseReport, type FeedbackItem } from '../../lib/colleagueFeedback';
 import { averageText, formWord, summariseRatings } from '../../lib/feedbackKpi';
+import { PEERS_WAIT, PEER_MINIMUM } from '../../lib/colleagueKpi';
 import type { FeedbackRead, MyCustomerForm } from '../../lib/useFeedback';
 import { SLATE } from './KpiUi';
 
@@ -89,7 +90,7 @@ export function FeedbackReport({ title, periodLabel, read, subject, actions, onR
                   {r.average == null ? '–' : r.average.toFixed(1)}
                   {r.average != null ? <Text style={s.kindOf}> / 5</Text> : null}
                 </Text>
-                <Text style={s.kindCount}>{r.count === 0 ? 'No feedback' : `${r.count} ${r.count === 1 ? 'review' : 'reviews'}`}</Text>
+                <Text style={s.kindCount}>{r.count === 0 ? (r.relation === 'peer' && read.peersHidden ? PEERS_WAIT : 'No feedback') : `${r.count} ${r.count === 1 ? 'review' : 'reviews'}`}</Text>
               </View>
             ))}
           </View>
@@ -97,7 +98,7 @@ export function FeedbackReport({ title, periodLabel, read, subject, actions, onR
           {read.items.length > 0 && <NamesProblem text={read.namesError} />}
           {read.items.length === 0 ? (
             <Text style={s.empty}>
-              Nobody has given {who} feedback in {periodLabel} yet.
+              {read.peersHidden ? `Peer feedback is shown once ${PEER_MINIMUM} peers have reviewed ${who}.` : `Nobody has given ${who} feedback in ${periodLabel} yet.`}
             </Text>
           ) : (
             <View accessibilityLabel={`What colleagues said in ${periodLabel}`}>

@@ -52,7 +52,7 @@ export async function removeFeedback(id: string): Promise<string> {
   return isMissingTable(e) ? `Removing feedback is not set up in the database yet (run ${MIGRATION.remove}).` : `Could not remove it: ${e?.message || 'the database did not say why'}.`;
 }
 
-export type FeedbackRead = { loading: boolean; items: FeedbackItem[]; error: string; namesError: string };
+export type FeedbackRead = { loading: boolean; items: FeedbackItem[]; error: string; namesError: string; /** Peer feedback is being held back for want of enough peers (the person's own page only). */ peersHidden?: boolean };
 
 type ItemRow = { id: string; relation: FeedbackRelation; rating: number; comment: string | null; given_on: string };
 const toItem = (r: ItemRow, names: Map<string, string>): FeedbackItem => ({ id: r.id, relation: r.relation, rating: r.rating, comment: r.comment, given_on: r.given_on, giver_name: names.get(r.id) ?? null });
@@ -157,19 +157,21 @@ export function useAllFeedback(start: string, end: string, enabled = true): Omit
 /** The feedback given to the signed-in person between two days (my_feedback_received()), with who gave each piece. */
 export function useMyFeedback(start: string, end: string, refresh = 0): FeedbackRead {
   const key = `${start}|${end}|${refresh}`;
-  const [done, setDone] = useState<{ key: string; items: FeedbackItem[]; error: string; namesError: string } | null>(null);
+  const [done, setDone] = useState<{ key: string; items: FeedbackItem[]; error: string; namesError: string; peersHidden: boolean } | null>(null);
 
   useEffect(() => {
     let live = true;
     (async () => {
-      const { data, error } = await supabase.rpc('my_feedback_received', { p_from: start, p_to: end });
+      const [got, held] = await Promise.all([supabase.rpc('my_feedback_received', { p_from: start, p_to: end }), supabase.rpc('my_peer_feedback_hidden', { p_from: start, p_to: end })]);
+      const { data, error } = got;
       if (error) {
-        if (live) setDone({ key, items: [], error: loadProblem(WHAT, error as Failure, MIGRATION.reviews), namesError: '' });
+        if (live) setDone({ key, items: [], error: loadProblem(WHAT, error as Failure, MIGRATION.reviews), namesError: '', peersHidden: false });
         return;
       }
       const rows = (data as ItemRow[] | null) ?? [];
       const named = await readNames('colleague_feedback_givers', rows.map(r => r.id));
-      if (live) setDone({ key, items: newestFirst(rows.map(r => toItem(r, named.names))), error: '', namesError: named.error });
+      // A failed answer (the database file not run yet) is "nothing held back".
+      if (live) setDone({ key, items: newestFirst(rows.map(r => toItem(r, named.names))), error: '', namesError: named.error, peersHidden: held.data === true });
     })();
     return () => {
       live = false;
@@ -178,7 +180,7 @@ export function useMyFeedback(start: string, end: string, refresh = 0): Feedback
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return done && done.key === key ? { loading: false, items: done.items, error: done.error, namesError: done.namesError } : { loading: true, items: [], error: '', namesError: '' };
+  return done && done.key === key ? { loading: false, ...done } : { loading: true, items: [], error: '', namesError: '' };
 }
 
 /** A customer form as it is read in a report: read only, never with the guest's phone or email. The guest's name is filled in on an

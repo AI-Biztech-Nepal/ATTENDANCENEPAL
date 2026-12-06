@@ -47,6 +47,8 @@ export type PersonColleagues = {
   previous: Roles | undefined;
   /** Set when the feedback could not be read: not the same as "none given". */
   error: string;
+  /** Peer feedback is being held back for want of enough peers (the person's own page only). */
+  peersHidden?: boolean;
 };
 
 const NONE: Omit<PersonColleagues, 'loading'> = { current: undefined, previous: undefined, error: '' };
