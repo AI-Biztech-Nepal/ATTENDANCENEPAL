@@ -51,7 +51,7 @@ export const KPI_GROUPS: KpiGroup[] = [
   {
     id: 'services',
     title: 'Services',
-    source: 'From the Tasks page and KPI data',
+    source: 'From the Service log',
     columns: [
       { id: 'services', label: 'Services performed', width: 100, connected: true },
       { id: 'rebooking', label: 'Rebooking rate', width: 100, connected: true },
@@ -59,7 +59,7 @@ export const KPI_GROUPS: KpiGroup[] = [
     ],
     connected: false,
     emptyNote: 'Nothing logged yet',
-    waiting: 'Services performed and hour utilisation fill in from the Tasks page; rebooking once visits are in the Service log.',
+    waiting: 'Services performed, rebooking and hour utilisation fill in once visits are in the Service log.',
   },
   {
     id: 'customers',

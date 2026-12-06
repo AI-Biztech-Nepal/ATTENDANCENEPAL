@@ -6,8 +6,8 @@ import { attendanceFigure, type AttendanceKpi, type KpiGroup } from '@/lib/kpi';
 import { serviceWord } from '@/lib/serviceKpi';
 import { rebookingPct, type Rebooking } from '@/lib/rebookingKpi';
 import type { RebookingReason } from '@/lib/useRebookingKpi';
-import type { TaskMonth } from '@/lib/useTaskKpi';
-import { utilisationPct, type TaskCount } from '@/lib/taskKpi';
+import type { ServiceMonth } from '@/lib/useServiceLog';
+import { hoursText, utilisationOf, utilisationPct, type ServiceCount } from '@/lib/serviceLog';
 import { averageText, feedbackState, formWord, type FeedbackSummary } from '@/lib/feedbackKpi';
 import { npsState, scoreText, type NpsSummary } from '@/lib/npsKpi';
 import type { FeedbackMonth } from '@/lib/useFeedbackKpi';
@@ -21,9 +21,11 @@ type Props = {
   groups: KpiGroup[];
   employees: Employee[];
   attendance: Map<string, AttendanceKpi>;
-  /** Each person's tasks in the month (a task is a service): done, and due so far. `byEmployee` is null when nobody has a task
-   * in the month. */
-  tasks: TaskMonth;
+  /** Each person's treatments in the month (from the Service log) and the minutes with customers. `byEmployee` is null when nobody
+   * has one in the month. */
+  services: ServiceMonth;
+  /** Hours in a working day, which time with customers is set against (KPI settings). */
+  hoursPerDay: number;
   /** Rebooking per person: of the customers served, how many came back on a later day (no time limit). */
   rebooking: { loading: boolean; byEmployee: Map<string, Rebooking> | null; reason: RebookingReason; error: string };
   /** Customer feedback and NPS per person from the forms typed in. */
@@ -44,7 +46,7 @@ type Props = {
 /** One row per person, the KPIs across (a line between the groups of KPIs that come from the same place). Nothing is
  * added up, ranked or compared: a dash means there is nothing to show yet, or its numbers could not be read (the note
  * above the table says so in that case). */
-export default function KpiOverviewTable({ groups, employees, attendance, tasks, rebooking, feedback, colleagues, own, loading, notStarted, monthStart, emptyText = 'No employees to show.' }: Props) {
+export default function KpiOverviewTable({ groups, employees, attendance, services, hoursPerDay, rebooking, feedback, colleagues, own, loading, notStarted, monthStart, emptyText = 'No employees to show.' }: Props) {
   const columnCount = 1 + groups.reduce((n, g) => n + g.columns.length, 0);
   // The name column and every KPI column at its width, so the table scrolls sideways before it squeezes.
   const minWidth = 210 + groups.reduce((n, g) => n + g.columns.reduce((m, c) => m + c.width, 0), 0);
@@ -108,9 +110,9 @@ export default function KpiOverviewTable({ groups, employees, attendance, tasks,
                         c.id === 'attendance' ? (
                           <AttendanceCell key={c.id} kpi={kpi} notStarted={notStarted} />
                         ) : c.id === 'services' ? (
-                          <ServicesCell key={c.id} group={g} first={i === 0} loading={tasks.loading} byEmployee={tasks.byEmployee} unread={!!tasks.error} employeeId={emp.id} notStarted={notStarted} />
+                          <ServicesCell key={c.id} group={g} first={i === 0} loading={services.loading} byEmployee={services.byEmployee} unread={!!services.error} employeeId={emp.id} notStarted={notStarted} />
                         ) : c.id === 'utilisation' ? (
-                          <UtilisationCell key={c.id} group={g} first={i === 0} loading={tasks.loading} byEmployee={tasks.byEmployee} unread={!!tasks.error} employeeId={emp.id} notStarted={notStarted} />
+                          <UtilisationCell key={c.id} group={g} first={i === 0} loading={services.loading} byEmployee={services.byEmployee} unread={!!services.error} employeeId={emp.id} notStarted={notStarted} kpi={kpi} hoursPerDay={hoursPerDay} />
                         ) : c.id === 'feedback' ? (
                           <FeedbackCell key={c.id} group={g} first={i === 0} loading={feedback.loading} byEmployee={feedback.byEmployee} unread={!!feedback.error} employeeId={emp.id} notStarted={notStarted} />
                         ) : c.id === 'peers' || c.id === 'manager' || c.id === 'clevel' || c.id === 'training' ? (
@@ -169,23 +171,23 @@ function AttendanceCell({ kpi, notStarted }: { kpi: AttendanceKpi | undefined; n
   );
 }
 
-/** How many services this person performed in the month: their tasks completed (one task is one service). A dash when nobody
- * has a task in the month (that is not the same as 0: someone with none done in a month the others have tasks in did none). */
-function ServicesCell({ group, first, loading, byEmployee, unread, employeeId, notStarted }: { group: KpiGroup; first: boolean; loading: boolean; byEmployee: Map<string, TaskCount> | null; unread: boolean; employeeId: string; notStarted: boolean }) {
+/** How many services this person performed in the month: their treatments in the Service log. A dash when nobody has one in the month
+ * (that is not the same as 0: someone with none in a month the others have treatments in did none). */
+function ServicesCell({ group, first, loading, byEmployee, unread, employeeId, notStarted }: { group: KpiGroup; first: boolean; loading: boolean; byEmployee: Map<string, ServiceCount> | null; unread: boolean; employeeId: string; notStarted: boolean }) {
   const cell = `px-3 py-3.5 text-center align-middle ${first ? 'border-l border-slate-100' : ''}`;
   if (loading || unread || !byEmployee) {
     return (
       <td className={cell}>
         <div className="text-[15px] font-bold text-slate-600">
           <span aria-hidden="true">–</span>
-          <span className="sr-only">{loading ? 'Loading' : notStarted ? 'Month has not started' : unread ? UNREAD : 'No tasks yet'}</span>
+          <span className="sr-only">{loading ? 'Loading' : notStarted ? 'Month has not started' : unread ? UNREAD : group.emptyNote}</span>
         </div>
       </td>
     );
   }
-  const n = byEmployee.get(employeeId)?.done ?? 0;
+  const n = byEmployee.get(employeeId)?.services ?? 0;
   return (
-    <td className={cell} title={`${n} ${serviceWord(n)} (tasks done)`}>
+    <td className={cell} title={`${n} ${serviceWord(n)} in the Service log`}>
       <div className="text-sm font-extrabold tabular-nums text-ink">{n}</div>
     </td>
   );
@@ -218,14 +220,15 @@ function RebookingCell({ group, first, loading, byEmployee, reason, unread, empl
   );
 }
 
-/** The share of this person's tasks that are done, out of the tasks that should be done by now, with the two numbers under it.
- * A dash says why there is nothing to show (no tasks, none due yet). */
-function UtilisationCell({ group, first, loading, byEmployee, unread, employeeId, notStarted }: { group: KpiGroup; first: boolean; loading: boolean; byEmployee: Map<string, TaskCount> | null; unread: boolean; employeeId: string; notStarted: boolean }) {
+/** The share of the working day this person spent with customers (their treatments in the Service log, start to end, out of their working days
+ * so far times the hours in a working day), with the two numbers under it. A dash says why there is nothing to show. */
+function UtilisationCell({ group, first, loading, byEmployee, unread, employeeId, notStarted, kpi, hoursPerDay }: { group: KpiGroup; first: boolean; loading: boolean; byEmployee: Map<string, ServiceCount> | null; unread: boolean; employeeId: string; notStarted: boolean; kpi: AttendanceKpi | undefined; hoursPerDay: number }) {
   const cell = `px-3 py-3.5 text-center align-middle ${first ? 'border-l border-slate-100' : ''}`;
-  const c = byEmployee?.get(employeeId);
-  const pct = utilisationPct(c);
-  if (loading || notStarted || unread || !c || pct == null) {
-    const why = loading ? 'Loading' : notStarted ? 'Month has not started' : unread ? UNREAD : !byEmployee || !c ? 'No tasks yet' : 'No tasks due yet';
+  const count = byEmployee?.get(employeeId);
+  const u = utilisationOf(count, kpi?.tracked ? kpi.expectedDays : 0, hoursPerDay);
+  const pct = utilisationPct(u);
+  if (loading || notStarted || unread || !u || pct == null) {
+    const why = loading ? 'Loading' : notStarted ? 'Month has not started' : unread ? UNREAD : !byEmployee || !count ? group.emptyNote : 'No working days yet';
     return (
       <td className={cell}>
         <div className="text-[15px] font-bold text-slate-600">
@@ -236,10 +239,10 @@ function UtilisationCell({ group, first, loading, byEmployee, unread, employeeId
     );
   }
   return (
-    <td className={cell} title={`${c.done} of ${c.assigned} tasks done`}>
+    <td className={cell} title={`${hoursText(u.minutes)} with customers out of ${hoursText(u.available)}`}>
       <div className="text-sm font-extrabold tabular-nums text-ink">{pct}%</div>
       <div className="mt-0.5 text-[11.5px] tabular-nums text-slate-600">
-        {c.done} of {c.assigned}
+        {hoursText(u.minutes)} of {hoursText(u.available)}
       </div>
     </td>
   );

@@ -5,7 +5,7 @@ import { useKpiOverview } from './useKpiOverview';
 import { useKpiSettings } from './useKpiSettings';
 import { useOwnKpis } from './useOwnKpis';
 import { useOwnMonth } from './useOwnKpiValues';
-import { useTaskMonth } from './useTaskKpi';
+import { useServiceMonth } from './useServiceLog';
 import { useRebooking } from './useRebookingKpi';
 import { useFeedbackMonth } from './useFeedbackKpi';
 import { useColleagueMonth } from './useColleagueKpi';
@@ -32,7 +32,7 @@ export function useMonthReview(start: string, end: string): { loading: boolean; 
   const roles = useKpiRoles();
   const forms = useFormSetup();
   const ownIds = useMemo(() => own.inUse.map(k => k.id), [own.inUse]);
-  const tasks = useTaskMonth(start, end);
+  const services = useServiceMonth(start, end);
   const rebooking = useRebooking(start, end, isKpiOn('rebooking', settings));
   const feedback = useFeedbackMonth(start, end, isKpiOn('feedback', settings) || isKpiOn('nps', settings));
   const colleagues = useColleagueMonth(start, end, COLLEAGUE_KPIS.some(id => isKpiOn(id, settings)));
@@ -53,8 +53,8 @@ export function useMonthReview(start: string, end: string): { loading: boolean; 
   const formValues = useAllFormValues(formIds, { start, end }, ready && formIds.length > 0);
   const updated = useUpdatedDays(people.flatMap(p => p.items.map(i => i.kpi)), start, end, ready);
 
-  const loading = !ready || tasks.loading || rebooking.loading || feedback.loading || colleagues.loading || typed.loading || formValues.loading || updated.loading;
-  const problems = problemsOf(overview.error, overview.problem, own.error, setup && !setup.missing ? setup.error : '', tasks.error, rebooking.error, feedback.error, colleagues.error, typed.error, formValues.error, updated.error);
+  const loading = !ready || services.loading || rebooking.loading || feedback.loading || colleagues.loading || typed.loading || formValues.loading || updated.loading;
+  const problems = problemsOf(overview.error, overview.problem, own.error, setup && !setup.missing ? setup.error : '', services.error, rebooking.error, feedback.error, colleagues.error, typed.error, formValues.error, updated.error);
   const rows: ReviewRow[] = loading
     ? []
     : people.map(p => {
@@ -66,7 +66,7 @@ export function useMonthReview(start: string, end: string): { loading: boolean; 
         }
         const data = {
           attendance: overview.attendance.get(id),
-          tasks: tasks.byEmployee?.get(id),
+          services: services.byEmployee?.get(id),
           rebooking: rebooking.byEmployee?.get(id),
           feedback: feedback.byEmployee?.get(id),
           nps: feedback.nps?.get(id),

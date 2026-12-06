@@ -11,9 +11,8 @@ import { useKpiSettings } from '@/lib/useKpiSettings';
 import { daysBetween } from '@/lib/rebookingKpi';
 import type { ReportKind } from '@/lib/reportKpi';
 import { useReportRebooking } from '@/lib/useKpiReport';
-import { useReportTasks } from '@/lib/useTaskKpi';
-import { countTasks, doneByTitle, tasksByDay, utilisationPct } from '@/lib/taskKpi';
-import { nepalTodayIso } from '@/lib/shift';
+import { useReportSessions } from '@/lib/useServiceLog';
+import { countServices, hoursText, servicesByDay, utilisationOf, utilisationPct } from '@/lib/serviceLog';
 import { useFeedbackAbout, useMyCustomerForms, useMyFeedback, type FeedbackRead, type MyCustomerForm } from '@/lib/useFeedback';
 import { averageText, formWord, summariseRatings } from '@/lib/feedbackKpi';
 import { scoreText, summariseNps } from '@/lib/npsKpi';
@@ -166,64 +165,43 @@ function AttendanceReport({ ctx }: { ctx: ReportContext }) {
 }
 
 // ---------------------------------------------------------------------------
-// Services performed: the tasks done, by task and by day
+// Services performed: the treatments in the Service log, day by day
 // ---------------------------------------------------------------------------
 
 function ServicesReport({ ctx }: { ctx: ReportContext }) {
   const day = useDayLabel();
-  const { tasks, loading, error } = useReportTasks(ctx.employeeId, ctx.start, ctx.end, true);
-  const now = Date.now();
-  const titles = doneByTitle(tasks, ctx.start, ctx.end, now);
-  const doneDays = tasksByDay(tasks, ctx.start, ctx.end, now, nepalTodayIso()).filter(d => d.done > 0);
-  const total = titles.reduce((n, t) => n + t.count, 0);
-  const topCount = titles[0]?.count ?? 1;
+  const { rows, loading, error } = useReportSessions(ctx.employeeId, ctx.start, ctx.end, true);
+  const days = servicesByDay(rows, ctx.start, ctx.end);
+  const total = days.reduce((n, d) => n + d.services, 0);
+  const minutes = days.reduce((n, d) => n + d.minutes, 0);
   return (
     <Gate loading={loading} error={error}>
       {total === 0 ? (
-        <Empty>No tasks done {ctx.mine ? 'by you ' : ''}in {ctx.monthLabel}.</Empty>
+        <Empty>No services logged {ctx.mine ? 'for you ' : ''}in {ctx.monthLabel}.</Empty>
       ) : (
         <>
           <Tiles
             items={[
-              { label: 'Services (tasks done)', value: String(total), note: `on ${doneDays.length} ${doneDays.length === 1 ? 'day' : 'days'}` },
-              { label: 'Kinds of task', value: String(titles.length) },
+              { label: 'Services', value: String(total), note: `on ${days.length} ${days.length === 1 ? 'day' : 'days'}` },
+              { label: 'With customers', value: hoursText(minutes) },
             ]}
           />
-          <Heading>By task</Heading>
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-[13px]">
-              <thead>
-                <tr className="border-b border-slate-200">
-                  <th scope="col" className={TH}>Task</th>
-                  <th scope="col" className={`${TH} text-center`}>Done</th>
-                  <th scope="col" className={`${TH} w-[30%]`}><span className="sr-only">Share</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {titles.map(t => (
-                  <tr key={t.title} className="border-b border-slate-100">
-                    <th scope="row" className={`${TD} font-semibold text-ink`}>{t.title}</th>
-                    <td className={`${TD} text-center font-bold tabular-nums text-ink`}>{t.count}</td>
-                    <td className={TD}><Bar pct={(t.count / topCount) * 100} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
           <Heading>Day by day</Heading>
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-slate-200">
                   <th scope="col" className={TH}>Day</th>
-                  <th scope="col" className={`${TH} text-center`}>Tasks done</th>
+                  <th scope="col" className={`${TH} text-center`}>Services</th>
+                  <th scope="col" className={`${TH} text-center`}>With customers</th>
                 </tr>
               </thead>
               <tbody>
-                {doneDays.map(d => (
+                {days.map(d => (
                   <tr key={d.date} className="border-b border-slate-100">
                     <th scope="row" className={`${TD} whitespace-nowrap font-semibold text-ink`}>{day(d.date)}</th>
-                    <td className={`${TD} text-center font-bold tabular-nums text-ink`}>{d.done}</td>
+                    <td className={`${TD} text-center font-bold tabular-nums text-ink`}>{d.services}</td>
+                    <td className={`${TD} text-center tabular-nums`}>{hoursText(d.minutes)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -302,23 +280,25 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
 
 function UtilisationReport({ ctx }: { ctx: ReportContext }) {
   const day = useDayLabel();
-  const { tasks, loading, error } = useReportTasks(ctx.employeeId, ctx.start, ctx.end, true);
-  const now = Date.now();
-  const today = nepalTodayIso();
-  const lines = tasksByDay(tasks, ctx.start, ctx.end, now, today);
-  const c = countTasks(tasks, ctx.start, ctx.end, now, today).get(ctx.employeeId);
-  const pct = utilisationPct(c);
+  const { settings } = useKpiSettings();
+  const { rows, loading, error } = useReportSessions(ctx.employeeId, ctx.start, ctx.end, true);
+  const lines = servicesByDay(rows, ctx.start, ctx.end);
+  const count = countServices(rows, ctx.start, ctx.end).get(ctx.employeeId);
+  const workingDays = ctx.attendance?.tracked ? ctx.attendance.expectedDays : 0;
+  const u = utilisationOf(count, workingDays, settings.hoursPerDay);
+  const pct = utilisationPct(u);
+  const dayMinutes = settings.hoursPerDay * 60;
   return (
     <Gate loading={loading} error={error}>
-      {!c || pct == null ? (
-        <Empty>No tasks due {ctx.mine ? 'for you ' : ''}in {ctx.monthLabel} yet.</Empty>
+      {!u || pct == null ? (
+        <Empty>{count ? `No working days to set it against in ${ctx.monthLabel} yet.` : `No time with customers logged ${ctx.mine ? 'for you ' : ''}in ${ctx.monthLabel}.`}</Empty>
       ) : (
         <>
           <Tiles
             items={[
               { label: 'Utilisation', value: `${pct}%` },
-              { label: 'Tasks done', value: String(c.done) },
-              { label: 'Tasks due', value: String(c.assigned), note: c.assigned - c.done > 0 ? `${c.assigned - c.done} not done` : 'all done' },
+              { label: 'With customers', value: hoursText(u.minutes), note: `${count?.services ?? 0} ${count?.services === 1 ? 'service' : 'services'}` },
+              { label: 'Working day', value: hoursText(u.available), note: `${workingDays} ${workingDays === 1 ? 'day' : 'days'} × ${settings.hoursPerDay} h` },
             ]}
           />
           <div className="overflow-x-auto">
@@ -326,25 +306,28 @@ function UtilisationReport({ ctx }: { ctx: ReportContext }) {
               <thead>
                 <tr className="border-b border-slate-200">
                   <th scope="col" className={TH}>Day</th>
-                  <th scope="col" className={`${TH} text-center`}>Due</th>
-                  <th scope="col" className={`${TH} text-center`}>Done</th>
-                  <th scope="col" className={`${TH} w-[34%]`}>Done of due</th>
+                  <th scope="col" className={`${TH} text-center`}>Services</th>
+                  <th scope="col" className={`${TH} text-center`}>With customers</th>
+                  <th scope="col" className={`${TH} w-[34%]`}>Of the working day</th>
                 </tr>
               </thead>
               <tbody>
-                {lines.map(l => (
-                  <tr key={l.date} className="border-b border-slate-100">
-                    <th scope="row" className={`${TD} whitespace-nowrap font-semibold text-ink`}>{day(l.date)}</th>
-                    <td className={`${TD} text-center tabular-nums`}>{l.assigned}</td>
-                    <td className={`${TD} text-center font-bold tabular-nums text-ink`}>{l.done}</td>
-                    <td className={TD}>
-                      <div className="flex items-center gap-2">
-                        <Bar pct={l.pct} />
-                        <span className="w-9 shrink-0 text-right text-[12.5px] font-bold tabular-nums text-ink">{l.pct}%</span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {lines.map(l => {
+                  const share = Math.round((l.minutes / dayMinutes) * 100);
+                  return (
+                    <tr key={l.date} className="border-b border-slate-100">
+                      <th scope="row" className={`${TD} whitespace-nowrap font-semibold text-ink`}>{day(l.date)}</th>
+                      <td className={`${TD} text-center tabular-nums`}>{l.services}</td>
+                      <td className={`${TD} text-center tabular-nums`}>{hoursText(l.minutes)}</td>
+                      <td className={TD}>
+                        <div className="flex items-center gap-2">
+                          <Bar pct={Math.min(share, 100)} />
+                          <span className="w-9 shrink-0 text-right text-[12.5px] font-bold tabular-nums text-ink">{share}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

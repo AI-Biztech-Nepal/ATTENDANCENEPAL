@@ -2,7 +2,7 @@ import NepaliDate from 'nepali-date-converter';
 import type { CalendarSystem } from './calendar';
 import { addDays } from './taskSchedule';
 
-// KPI 2, services performed: counting, bars and the words for it. A service is a task done (lib/taskKpi.ts). Plain code
+// KPI 2, services performed: counting, bars and the words for it. A service is one treatment in the Service log (lib/serviceLog.ts). Plain code
 // with no network, so it can be tested on its own.
 
 /** How many services each person performed, from rows of `{ employee_id }`. */

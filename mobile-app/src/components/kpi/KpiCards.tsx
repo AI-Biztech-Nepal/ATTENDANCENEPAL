@@ -7,8 +7,8 @@ import { compare, compareServices, lowerFirst } from '../../lib/compareKpi';
 import { isKpiOn, type KpiId, type KpiSettings } from '../../lib/kpiSettings';
 import { numberText } from '../../lib/ownKpi';
 import { serviceWord, type WeekBar } from '../../lib/serviceKpi';
-import type { PersonTasks } from '../../lib/useTaskKpi';
-import { utilisationPct } from '../../lib/taskKpi';
+import type { PersonServices } from '../../lib/useServiceLog';
+import { hoursText, utilisationPct, type Utilisation } from '../../lib/serviceLog';
 import { rebookingPct } from '../../lib/rebookingKpi';
 import { averageText, feedbackState, formWord } from '../../lib/feedbackKpi';
 import { npsState, scoreText, scoreWords, sharePct } from '../../lib/npsKpi';
@@ -248,12 +248,12 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   );
 }
 
-/** Services performed: the tasks completed in the month (one task is one service), and bars of how many in each week. The week that is still
- * going is a pale bar. Under it, the whole of last month. With no task in the month it shows a dash. */
+/** Services performed: the treatments in the Service log in the month, and bars of how many in each week. The week that is still
+ * going is a pale bar. Under it, the whole of last month. With none in the month it shows a dash. */
 export function ServicesCard({ eyebrow, name, data, bars, monthName, previousName, thisMonthSoFar, notStarted }: {
   eyebrow: string;
   name: string;
-  data: PersonTasks;
+  data: PersonServices;
   bars: WeekBar[];
   monthName: string;
   previousName: string;
@@ -267,7 +267,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
     body = (
       <View>
         <BigNumber value="–" faint caption={`services in ${monthName}`} />
-        <Bars bars={bars} aria={notStarted ? `Services performed each week in ${monthName}: this month has not started` : `Services performed each week in ${monthName}: no tasks this month`} />
+        <Bars bars={bars} aria={notStarted ? `Services performed each week in ${monthName}: this month has not started` : `Services performed each week in ${monthName}: no services logged this month`} />
       </View>
     );
   } else if (data.loading) body = <Message title="Loading…" />;
@@ -346,42 +346,51 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
   );
 }
 
-/** Hour utilisation per day: a ring of the share of this person's tasks that are done, out of the tasks that should be done by now (one task is
- * one service, however long it takes), with the two numbers beside it. Under it, last month. */
-export function UtilisationCard({ eyebrow, name, data, monthName, previousName, notStarted }: {
+/** Hour utilisation per day: a ring of the time this person spent with customers (each treatment in the Service log, start to end) out of
+ * their working day (the working days so far times the hours in a working day), with the two numbers beside it. Under it, last month. */
+export function UtilisationCard({ eyebrow, name, data, current, previous, monthName, previousName, notStarted }: {
   eyebrow: string;
   name: string;
-  data: PersonTasks;
+  data: PersonServices;
+  /** Time with customers out of the working day, for the month on screen and the one before (utilisationOf in lib/serviceLog). */
+  current: Utilisation | null;
+  previous: Utilisation | null;
   monthName: string;
   previousName: string;
   notStarted: boolean;
 }) {
-  const cur = data.current;
-  const pct = utilisationPct(cur);
-  const prevPct = utilisationPct(data.previous);
+  const pct = utilisationPct(current);
+  const prevPct = utilisationPct(previous);
   let body: React.ReactNode;
-  if (!data.loading && !data.error && (notStarted || pct == null || !cur)) {
+  if (!data.loading && !data.error && (notStarted || pct == null || !current)) {
     body = (
       <EmptyRingBody
-        aria={notStarted ? 'This month has not started: nothing to show yet' : `0 percent: no tasks due in ${monthName}`}
-        small="of tasks"
+        aria={notStarted ? 'This month has not started: nothing to show yet' : `0 percent: no time with customers logged in ${monthName}`}
+        small="of the day"
         rows={[
-          { color: KPI_COLORS.accent, label: 'Done' },
-          { color: KPI_COLORS.track, label: 'Not done', bordered: true },
+          { color: KPI_COLORS.accent, label: 'With customers' },
+          { color: KPI_COLORS.track, label: 'Free', bordered: true },
         ]}
       />
     );
   } else if (data.loading) body = <Message title="Loading…" />;
   else if (data.error) body = <Message title={UNREAD.title} text={UNREAD.text} />;
-  else if (cur && pct != null) {
+  else if (current && pct != null) {
     body = (
       <View>
         <View style={{ alignItems: 'center' }}>
-          <Ring pct={pct} size={156} stroke={16} aria={`${pct} percent: ${cur.done} of ${cur.assigned} tasks done`} big={`${pct}%`} small={`${cur.done} of ${cur.assigned} tasks`} />
+          <Ring
+            pct={Math.min(pct, 100)}
+            size={156}
+            stroke={16}
+            aria={`${pct} percent: ${hoursText(current.minutes)} with customers out of ${hoursText(current.available)}`}
+            big={`${pct}%`}
+            small={`${hoursText(current.minutes)} of ${hoursText(current.available)}`}
+          />
         </View>
         <View style={st.legend}>
-          <LegendRow color={KPI_COLORS.accent} label="Done" value={String(cur.done)} />
-          <LegendRow color={KPI_COLORS.track} bordered label="Not done" value={String(cur.assigned - cur.done)} />
+          <LegendRow color={KPI_COLORS.accent} label="With customers" value={hoursText(current.minutes)} />
+          <LegendRow color={KPI_COLORS.track} bordered label="Free" value={hoursText(Math.max(current.available - current.minutes, 0))} />
         </View>
       </View>
     );

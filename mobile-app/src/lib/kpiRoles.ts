@@ -167,8 +167,8 @@ export type FormChoices = { setup: FormSetup | null; checklists: Pick<Checklist,
 
 const SHAPE: Record<KpiId, { group: string; from: string; unit: string; kind: KpiKind }> = {
   attendance: { group: 'Attendance and work', from: 'Check-ins', unit: '% present and on time', kind: 'percent' },
-  services: { group: 'Attendance and work', from: 'Tasks', unit: 'services', kind: 'count' },
-  utilisation: { group: 'Attendance and work', from: 'Tasks', unit: '% of tasks done', kind: 'percent' },
+  services: { group: 'Attendance and work', from: 'Service log', unit: 'services', kind: 'count' },
+  utilisation: { group: 'Attendance and work', from: 'Service log', unit: '% of the working day', kind: 'percent' },
   rebooking: { group: 'Customers', from: 'Service log', unit: '%', kind: 'percent' },
   feedback: { group: 'Customers', from: 'Feedback forms', unit: 'out of 5', kind: 'rating' },
   nps: { group: 'Customers', from: 'Feedback forms', unit: 'from −100 to +100', kind: 'nps' },
@@ -188,7 +188,7 @@ export function catalogue(settings: KpiSettings, own: OwnKpi[], forms?: FormChoi
     .filter(id => isKpiOn(id, settings))
     .map(id => ({ id, name: kpiLabel(id, settings), ...SHAPE[id], ...PERSON, group: words.t(SHAPE[id].group) }))
     // The company's own name for the log ("Session log" in a spa).
-    .map(k => (k.id === 'rebooking' ? { ...k, from: forms?.setup?.forms.sessions.name ?? k.from } : k));
+    .map(k => (k.id === 'rebooking' || k.id === 'services' || k.id === 'utilisation' ? { ...k, from: forms?.setup?.forms.sessions.name ?? k.from } : k));
   const mine = onlyOn(own).map(k => ({ id: ownColumnId(k.id), name: k.name, group: 'Your own', from: 'Typed in each month', unit: '', kind: 'number' as const, ...PERSON }));
   return [...builtIn, ...(forms ? formCatalogue(settings, forms) : []), ...mine];
 }

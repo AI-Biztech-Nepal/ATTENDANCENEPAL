@@ -10,9 +10,8 @@ import { useKpiSettings } from '../../lib/useKpiSettings';
 import { daysBetween } from '../../lib/rebookingKpi';
 import type { ReportKind } from '../../lib/reportKpi';
 import { useReportRebooking } from '../../lib/useKpiReport';
-import { useReportTasks } from '../../lib/useTaskKpi';
-import { countTasks, doneByTitle, tasksByDay, utilisationPct } from '../../lib/taskKpi';
-import { nepalTodayIso } from '../../lib/shift';
+import { useReportSessions } from '../../lib/useServiceLog';
+import { countServices, hoursText, servicesByDay, utilisationOf, utilisationPct } from '../../lib/serviceLog';
 import { weekdayName } from '../../lib/taskClock';
 import { useFeedbackAbout, useMyCustomerForms, useMyFeedback, type FeedbackRead, type MyCustomerForm } from '../../lib/useFeedback';
 import { averageText, formWord, summariseRatings } from '../../lib/feedbackKpi';
@@ -178,39 +177,28 @@ function AttendanceReport({ ctx }: { ctx: ReportContext }) {
 }
 
 // ---------------------------------------------------------------------------
-// Services performed: the tasks done, by task and by day
+// Services performed: the treatments in the Service log, day by day
 // ---------------------------------------------------------------------------
 
 function ServicesReport({ ctx }: { ctx: ReportContext }) {
   const day = useDayLabel();
-  const { tasks, loading, error } = useReportTasks(ctx.employeeId, ctx.start, ctx.end, true);
-  const now = Date.now();
-  const titles = doneByTitle(tasks, ctx.start, ctx.end, now);
-  const doneDays = tasksByDay(tasks, ctx.start, ctx.end, now, nepalTodayIso()).filter(d => d.done > 0);
-  const total = titles.reduce((n, t) => n + t.count, 0);
-  const topCount = titles[0]?.count ?? 1;
+  const { rows, loading, error } = useReportSessions(ctx.employeeId, ctx.start, ctx.end, true);
+  const days = servicesByDay(rows, ctx.start, ctx.end);
+  const total = days.reduce((n, d) => n + d.services, 0);
+  const minutes = days.reduce((n, d) => n + d.minutes, 0);
   return (
     <Gate loading={loading} error={error}>
       {total === 0 ? (
-        <Empty>{`No tasks done ${ctx.mine ? 'by you ' : ''}in ${ctx.monthLabel}.`}</Empty>
+        <Empty>{`No services logged ${ctx.mine ? 'for you ' : ''}in ${ctx.monthLabel}.`}</Empty>
       ) : (
         <View>
-          <Tiles items={[{ label: 'Services (tasks done)', value: String(total), note: `on ${doneDays.length} ${doneDays.length === 1 ? 'day' : 'days'}` }, { label: 'Kinds of task', value: String(titles.length) }]} />
-          <Heading>By task</Heading>
-          {titles.map(t => (
-            <View key={t.title} style={r.row}>
-              <Text style={[r.rowTitle, { flex: 1 }]}>{t.title}</Text>
-              <View style={{ width: 90 }}>
-                <Bar pct={(t.count / topCount) * 100} />
-              </View>
-              <Text style={r.count}>{t.count}</Text>
-            </View>
-          ))}
+          <Tiles items={[{ label: 'Services', value: String(total), note: `on ${days.length} ${days.length === 1 ? 'day' : 'days'}` }, { label: 'With customers', value: hoursText(minutes) }]} />
           <Heading>Day by day</Heading>
-          {doneDays.map(d => (
+          {days.map(d => (
             <View key={d.date} style={r.row}>
               <Text style={[r.rowTitle, { flex: 1 }]}>{day(d.date)}</Text>
-              <Text style={r.count}>{d.done}</Text>
+              <Text style={r.fact}>{hoursText(d.minutes)}</Text>
+              <Text style={[r.count, { width: 30 }]}>{d.services}</Text>
             </View>
           ))}
         </View>
@@ -267,42 +255,45 @@ function RebookingReport({ ctx }: { ctx: ReportContext }) {
 }
 
 // ---------------------------------------------------------------------------
-// Utilisation: tasks done of tasks due, day by day
+// Utilisation: time with customers out of the working day, day by day
 // ---------------------------------------------------------------------------
 
 function UtilisationReport({ ctx }: { ctx: ReportContext }) {
   const day = useDayLabel();
-  const { tasks, loading, error } = useReportTasks(ctx.employeeId, ctx.start, ctx.end, true);
-  const now = Date.now();
-  const today = nepalTodayIso();
-  const lines = tasksByDay(tasks, ctx.start, ctx.end, now, today);
-  const c = countTasks(tasks, ctx.start, ctx.end, now, today).get(ctx.employeeId);
-  const pct = utilisationPct(c);
+  const { settings } = useKpiSettings();
+  const { rows, loading, error } = useReportSessions(ctx.employeeId, ctx.start, ctx.end, true);
+  const lines = servicesByDay(rows, ctx.start, ctx.end);
+  const count = countServices(rows, ctx.start, ctx.end).get(ctx.employeeId);
+  const workingDays = ctx.attendance?.tracked ? ctx.attendance.expectedDays : 0;
+  const u = utilisationOf(count, workingDays, settings.hoursPerDay);
+  const pct = utilisationPct(u);
+  const dayMinutes = settings.hoursPerDay * 60;
   return (
     <Gate loading={loading} error={error}>
-      {!c || pct == null ? (
-        <Empty>{`No tasks due ${ctx.mine ? 'for you ' : ''}in ${ctx.monthLabel} yet.`}</Empty>
+      {!u || pct == null ? (
+        <Empty>{count ? `No working days to set it against in ${ctx.monthLabel} yet.` : `No time with customers logged ${ctx.mine ? 'for you ' : ''}in ${ctx.monthLabel}.`}</Empty>
       ) : (
         <View>
           <Tiles
             items={[
               { label: 'Utilisation', value: `${pct}%` },
-              { label: 'Tasks done', value: String(c.done) },
-              { label: 'Tasks due', value: String(c.assigned), note: c.assigned - c.done > 0 ? `${c.assigned - c.done} not done` : 'all done' },
+              { label: 'With customers', value: hoursText(u.minutes), note: `${count?.services ?? 0} ${count?.services === 1 ? 'service' : 'services'}` },
+              { label: 'Working day', value: hoursText(u.available), note: `${workingDays} ${workingDays === 1 ? 'day' : 'days'} × ${settings.hoursPerDay} h` },
             ]}
           />
-          {lines.map(l => (
-            <View key={l.date} style={r.row}>
-              <Text style={[r.rowTitle, { flex: 1 }]}>{day(l.date)}</Text>
-              <Text style={r.fact}>
-                {l.done} of {l.assigned}
-              </Text>
-              <View style={{ width: 70 }}>
-                <Bar pct={l.pct} />
+          {lines.map(l => {
+            const share = Math.round((l.minutes / dayMinutes) * 100);
+            return (
+              <View key={l.date} style={r.row}>
+                <Text style={[r.rowTitle, { flex: 1 }]}>{day(l.date)}</Text>
+                <Text style={r.fact}>{hoursText(l.minutes)}</Text>
+                <View style={{ width: 70 }}>
+                  <Bar pct={Math.min(share, 100)} />
+                </View>
+                <Text style={[r.count, { width: 44 }]}>{share}%</Text>
               </View>
-              <Text style={[r.count, { width: 44 }]}>{l.pct}%</Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       )}
     </Gate>

@@ -8,8 +8,8 @@ import { compare, compareServices, lowerFirst, type Change } from '@/lib/compare
 import { isKpiOn, type KpiId, type KpiSettings } from '@/lib/kpiSettings';
 import { numberText } from '@/lib/ownKpi';
 import { serviceWord, type WeekBar } from '@/lib/serviceKpi';
-import type { PersonTasks } from '@/lib/useTaskKpi';
-import { utilisationPct } from '@/lib/taskKpi';
+import type { PersonServices } from '@/lib/useServiceLog';
+import { hoursText, utilisationPct, type Utilisation } from '@/lib/serviceLog';
 import { rebookingPct } from '@/lib/rebookingKpi';
 import { averageText, feedbackState, formWord } from '@/lib/feedbackKpi';
 import { npsState, scoreText, scoreWords, sharePct } from '@/lib/npsKpi';
@@ -430,12 +430,12 @@ export function AttendanceCard({ eyebrow, name, current, previous, previousName,
   );
 }
 
-/** Services performed: the tasks completed in the month (one task is one service), and bars of how many in each week. The
+/** Services performed: the treatments in the Service log in the month, and bars of how many in each week. The
  * week that is still going is a pale bar. Under it, the whole of last month. With no task in the month it shows a dash. */
 export function ServicesCard({ eyebrow, name, data, bars, monthName, previousName, thisMonthSoFar, notStarted, className = '' }: {
   eyebrow: string;
   name: string;
-  data: PersonTasks;
+  data: PersonServices;
   bars: WeekBar[];
   /** The month on screen without its year ("November", "Mangsir"). */
   monthName: string;
@@ -448,7 +448,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
   const mode = useCardMode();
   const total = data.dates.length;
   const partial = bars.some(b => b.partial);
-  const hint = mode.mine || notStarted ? undefined : 'No tasks this month. Give tasks on the Tasks page to fill this in.';
+  const hint = mode.mine || notStarted ? undefined : 'No services logged this month. Add them in the Service log, under KPI data, to fill this in.';
   let body: React.ReactNode;
   if (!data.loading && !data.error && (notStarted || !data.monthHasData)) {
     // Nothing to show yet: the chart is drawn all the same, 0 and an empty bar for each week.
@@ -459,7 +459,7 @@ export function ServicesCard({ eyebrow, name, data, bars, monthName, previousNam
           <div className="text-[34px] font-extrabold leading-[1.1] tabular-nums text-slate-300">–</div>
           <div className="text-[12.5px] text-slate-600">services in {monthName}</div>
         </div>
-        <Bars bars={bars} aria={notStarted ? `Services performed each week in ${monthName}: this month has not started` : `Services performed each week in ${monthName}: no tasks this month`} />
+        <Bars bars={bars} aria={notStarted ? `Services performed each week in ${monthName}: this month has not started` : `Services performed each week in ${monthName}: no services logged this month`} />
       </div>
     );
   } else if (data.loading) body = <Message title="Loading…" />;
@@ -558,46 +558,55 @@ export function RebookingCard({ eyebrow, name, data, monthName, previousName, no
   );
 }
 
-/** Hour utilisation per day: a ring of the share of this person's tasks that are done, out of the tasks that should be done by
- * now (one task is one service, however long it takes), with the two numbers beside it. Under it, last month. */
-export function UtilisationCard({ eyebrow, name, data, monthName, previousName, notStarted, className = '' }: {
+/** Hour utilisation per day: a ring of the time this person spent with customers (each treatment in the Service log, start to end) out of
+ * their working day (the working days so far times the hours in a working day), with the two numbers beside it. Under it, last month. */
+export function UtilisationCard({ eyebrow, name, data, current, previous, monthName, previousName, notStarted, className = '' }: {
   eyebrow: string;
   name: string;
-  data: PersonTasks;
+  data: PersonServices;
+  /** Time with customers out of the working day, for the month on screen and the one before (utilisationOf in lib/serviceLog). */
+  current: Utilisation | null;
+  previous: Utilisation | null;
   monthName: string;
   previousName: string;
   notStarted: boolean;
   className?: string;
 }) {
   const mode = useCardMode();
-  const cur = data.current;
-  const pct = utilisationPct(cur);
-  const prevPct = utilisationPct(data.previous);
-  const hint = mode.mine || notStarted ? undefined : data.monthHasData ? `No tasks due yet in ${monthName}` : 'No tasks this month. Give tasks on the Tasks page to fill this in.';
+  const pct = utilisationPct(current);
+  const prevPct = utilisationPct(previous);
+  const hint = mode.mine || notStarted ? undefined : data.monthHasData ? `No working days to set it against in ${monthName} yet` : 'No services logged this month. Add them in the Service log, under KPI data, to fill this in.';
   let body: React.ReactNode;
-  if (!data.loading && !data.error && (notStarted || pct == null || !cur)) {
+  if (!data.loading && !data.error && (notStarted || pct == null || !current)) {
     body = (
       <EmptyRingBody
         hint={hint}
-        aria={notStarted ? 'This month has not started: nothing to show yet' : `0 percent: no tasks due in ${monthName}`}
-        small="of tasks"
+        aria={notStarted ? 'This month has not started: nothing to show yet' : `0 percent: no time with customers logged in ${monthName}`}
+        small="of the day"
         rows={[
-          { color: KPI_COLORS.accent, label: 'Done' },
-          { color: KPI_COLORS.track, label: 'Not done', bordered: true },
+          { color: KPI_COLORS.accent, label: 'With customers' },
+          { color: KPI_COLORS.track, label: 'Free', bordered: true },
         ]}
       />
     );
   } else if (data.loading) body = <Message title="Loading…" />;
   else if (data.error) body = <Message title={UNREAD.title} text={UNREAD.text} />;
-  else if (cur && pct != null) {
+  else if (current && pct != null) {
     body = (
       <>
         <div className="flex justify-center">
-          <Ring pct={pct} size={156} stroke={16} aria={`${pct} percent: ${cur.done} of ${cur.assigned} tasks done`} big={`${pct}%`} small={`${cur.done} of ${cur.assigned} tasks`} />
+          <Ring
+            pct={Math.min(pct, 100)}
+            size={156}
+            stroke={16}
+            aria={`${pct} percent: ${hoursText(current.minutes)} with customers out of ${hoursText(current.available)}`}
+            big={`${pct}%`}
+            small={`${hoursText(current.minutes)} of ${hoursText(current.available)}`}
+          />
         </div>
         <div className="mt-3.5 flex flex-col gap-2">
-          <LegendRow color={KPI_COLORS.accent} label="Done" value={String(cur.done)} />
-          <LegendRow color={KPI_COLORS.track} bordered label="Not done" value={String(cur.assigned - cur.done)} />
+          <LegendRow color={KPI_COLORS.accent} label="With customers" value={hoursText(current.minutes)} />
+          <LegendRow color={KPI_COLORS.track} bordered label="Free" value={hoursText(Math.max(current.available - current.minutes, 0))} />
         </div>
       </>
     );

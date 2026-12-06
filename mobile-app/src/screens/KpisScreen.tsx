@@ -9,14 +9,14 @@ import { isKpiOn } from '../lib/kpiSettings';
 import { problemsOf } from '../lib/kpiLoad';
 import { serviceWord } from '../lib/serviceKpi';
 import { rebookingPct } from '../lib/rebookingKpi';
-import { utilisationPct } from '../lib/taskKpi';
+import { hoursText, utilisationOf, utilisationPct } from '../lib/serviceLog';
 import { averageText, feedbackState, formWord } from '../lib/feedbackKpi';
 import { npsState, scoreText } from '../lib/npsKpi';
 import { RELATION_OF_KPI, reviewWord, roleState, COLLEAGUE_KPIS } from '../lib/colleagueKpi';
 import { isOwnColumn, numberText, ownIdOf } from '../lib/ownKpi';
 import { useKpiOverview } from '../lib/useKpiOverview';
 import { useKpiSettings } from '../lib/useKpiSettings';
-import { useTaskMonth } from '../lib/useTaskKpi';
+import { useServiceMonth } from '../lib/useServiceLog';
 import { useRebooking } from '../lib/useRebookingKpi';
 import { useFeedbackMonth } from '../lib/useFeedbackKpi';
 import { useColleagueMonth } from '../lib/useColleagueKpi';
@@ -45,7 +45,7 @@ export default function KpisScreen({ navigation }: any) {
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
 
   const { loading, error, employees, attendance, today } = useKpiOverview(start, end);
-  const tasks = useTaskMonth(start, end, start <= today);
+  const services = useServiceMonth(start, end, start <= today);
   // Which KPIs this company uses, and what it calls them (KPIs > Settings), and the KPIs it added itself.
   const { settings, loaded } = useKpiSettings();
   const ownKpis = useOwnKpis();
@@ -73,7 +73,7 @@ export default function KpisScreen({ navigation }: any) {
     [employees, activeDepartment, term]
   );
 
-  const problems = problemsOf(tasks.error, rebooking.error, feedback.error, colleagues.error, ownKpis.error, own.error);
+  const problems = problemsOf(services.error, rebooking.error, feedback.error, colleagues.error, ownKpis.error, own.error);
   const notStarted = start > today;
   const busy = loading || !loaded || !ownKpis.loaded;
 
@@ -86,15 +86,15 @@ export default function KpisScreen({ navigation }: any) {
         return { big: `${attendanceFigure(kpi)}%`, small: 'present and on time' };
       }
       case 'services': {
-        if (tasks.loading || tasks.error || !tasks.byEmployee) return null;
-        const n = tasks.byEmployee.get(emp.id)?.done ?? 0;
+        if (services.loading || services.error || !services.byEmployee) return null;
+        const n = services.byEmployee.get(emp.id)?.services ?? 0;
         return { big: String(n), small: serviceWord(n) };
       }
       case 'utilisation': {
-        const c = tasks.byEmployee?.get(emp.id);
-        const pct = utilisationPct(c);
-        if (tasks.loading || tasks.error || !c || pct == null) return null;
-        return { big: `${pct}%`, small: `${c.done} of ${c.assigned}` };
+        const u = utilisationOf(services.byEmployee?.get(emp.id), kpi?.tracked ? kpi.expectedDays : 0, settings.hoursPerDay);
+        const pct = utilisationPct(u);
+        if (services.loading || services.error || !u || pct == null) return null;
+        return { big: `${pct}%`, small: `${hoursText(u.minutes)} of ${hoursText(u.available)}` };
       }
       case 'rebooking': {
         const r = rebooking.byEmployee?.get(emp.id);

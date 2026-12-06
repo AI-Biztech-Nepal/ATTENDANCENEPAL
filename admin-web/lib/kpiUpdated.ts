@@ -8,7 +8,7 @@ import type { FeedbackRelation } from './colleagueFeedback';
 import { ownColumnId } from './ownKpi';
 import type { CustomerVisit } from './rebookingKpi';
 import { nepalDateKey } from './shift';
-import { taskDone, type KpiTask } from './taskKpi';
+import type { SessionEntry } from './serviceLog';
 
 /** For each person, the day for each KPI. */
 export type UpdatedDays = Map<string, Map<string, string>>;
@@ -38,18 +38,11 @@ export function notePunches(days: UpdatedDays, rows: PunchEntry[], start: string
   }
 }
 
-export type TaskEntry = KpiTask & { created_at: string | null; submitted_at: string | null; reviewed_at: string | null };
-
-/** Services and utilisation: a task changes them when it is given, sent in or reviewed, and when the clock finishes it. */
-export function noteTasks(days: UpdatedDays, rows: TaskEntry[], start: string, end: string, nowMs: number) {
-  const today = nepalDateKey(new Date(nowMs).toISOString());
-  for (const t of rows) {
-    if (!t.due_date || t.due_date < start || t.due_date > end) continue;
-    const finished = taskDone(t, nowMs) && t.due_date <= today ? t.due_date : null;
-    for (const when of [t.created_at, t.submitted_at, t.reviewed_at, finished]) {
-      noteDay(days, t.assigned_to, 'services', when);
-      noteDay(days, t.assigned_to, 'utilisation', when);
-    }
+/** Services and utilisation: when each treatment in the Service log was typed in or last changed. */
+export function noteSessions(days: UpdatedDays, rows: SessionEntry[]) {
+  for (const r of rows) {
+    noteDay(days, r.employee_id, 'services', r.updated_at);
+    noteDay(days, r.employee_id, 'utilisation', r.updated_at);
   }
 }
 

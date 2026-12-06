@@ -3,7 +3,7 @@
 // people were shown. Plain code with no network, so it can be tested on its own (MONTHS_MIGRATION holds the rules).
 
 import { attendanceFigure, type AttendanceKpi } from './kpi';
-import { utilisationPct, type TaskCount } from './taskKpi';
+import { hoursText, utilisationOf, utilisationPct, type ServiceCount } from './serviceLog';
 import { rebookingPct, type Rebooking } from './rebookingKpi';
 import { averageText, formWord, type FeedbackSummary } from './feedbackKpi';
 import { scoreText, type NpsSummary } from './npsKpi';
@@ -85,7 +85,8 @@ export function monthItems(items: PlanItem[], kpis: CatalogueKpi[]): PlanItem[] 
 /** One person's numbers for the month, as the KPI pages read them. */
 export type PersonData = {
   attendance?: AttendanceKpi;
-  tasks?: TaskCount;
+  /** The treatments in the Service log and the minutes with customers. */
+  services?: ServiceCount;
   rebooking?: Rebooking;
   feedback?: FeedbackSummary;
   nps?: NpsSummary;
@@ -127,10 +128,12 @@ function read(kpi: string, d: PersonData, settings: KpiSettings): Read {
       return { value: both, shown: `${both}%`, detail: `Present and on time on ${a.presentDays - a.lateDays} of ${a.expectedDays} working days` };
     }
     case 'services':
-      return d.tasks ? { value: d.tasks.done, shown: String(d.tasks.done), detail: 'Tasks done' } : NONE;
+      return d.services ? { value: d.services.services, shown: String(d.services.services), detail: `${hoursText(d.services.minutes)} with customers` } : NONE;
     case 'utilisation': {
-      const pct = utilisationPct(d.tasks);
-      return pct == null ? NONE : { value: pct, shown: `${pct}%`, detail: `${d.tasks!.done} of ${d.tasks!.assigned} tasks done` };
+      // Time with customers out of the working days so far (those attendance counts) times the hours in a working day.
+      const u = utilisationOf(d.services, d.attendance?.tracked ? d.attendance.expectedDays : 0, settings.hoursPerDay);
+      const pct = utilisationPct(u);
+      return u == null || pct == null ? NONE : { value: pct, shown: `${pct}%`, detail: `${hoursText(u.minutes)} with customers out of ${hoursText(u.available)}` };
     }
     case 'rebooking': {
       const pct = d.rebooking ? rebookingPct(d.rebooking) : null;

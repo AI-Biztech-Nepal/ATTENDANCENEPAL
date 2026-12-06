@@ -9,7 +9,8 @@ import { isOwnColumn, ownIdOf, type OwnKpi } from './ownKpi';
 import { catalogue, isFormKpi, sourceOf, type FormValue } from './kpiRoles';
 import type { KpiSettings } from './kpiSettings';
 import { useFormSetup } from './useFormSetup';
-import { noteForms, noteOwn, notePunches, noteReviews, noteTasks, noteVisits, type FormEntry, type OwnEntry, type PunchEntry, type ReviewEntry, type TaskEntry, type UpdatedDays } from './kpiUpdated';
+import { readSessions } from './useServiceLog';
+import { noteForms, noteOwn, notePunches, noteReviews, noteSessions, noteVisits, type FormEntry, type OwnEntry, type PunchEntry, type ReviewEntry, type UpdatedDays } from './kpiUpdated';
 
 // Reading the days the KPI data was last entered or changed (the rules are in kpiUpdated.ts). Admin / HR only: it reads the
 // rows behind the figures.
@@ -33,9 +34,10 @@ async function readUpdated(kpis: Set<string>, start: string, end: string, employ
     const { since, before } = punchRange(start, end);
     notePunches(days, await rows<PunchEntry>((a, b) => supabase.from('attendance_logs').select('employee_id, punch_time, created_at').gte('punch_time', since).lt('punch_time', before).match(only('employee_id')).order('id', { ascending: true }).range(a, b), 'the check-ins'), start, end);
   };
-  const tasks = async () => {
-    const got = await rows<TaskEntry>((a, b) => supabase.from('tasks').select('id, title, assigned_to, status, due_date, start_time, end_time, created_at, submitted_at, reviewed_at').gte('due_date', start).lte('due_date', end).match(only('assigned_to')).order('id', { ascending: true }).range(a, b), 'the tasks');
-    noteTasks(days, got, start, end, Date.now());
+  const sessions = async () => {
+    const got = await readSessions(start, end, employeeId);
+    errors.push(got.error);
+    noteSessions(days, got.rows);
   };
   const forms = async () =>
     noteForms(days, await rows<FormEntry>((a, b) => supabase.from('customer_feedback').select('employee_id, rating, recommend, updated_at').gte('given_on', start).lte('given_on', end).match(only('employee_id')).order('id', { ascending: true }).range(a, b), 'the customer forms', MIGRATION.forms));
@@ -54,7 +56,7 @@ async function readUpdated(kpis: Set<string>, start: string, end: string, employ
 
   await Promise.all([
     kpis.has('attendance') && punches(),
-    (kpis.has('services') || kpis.has('utilisation')) && tasks(),
+    (kpis.has('services') || kpis.has('utilisation')) && sessions(),
     (kpis.has('feedback') || kpis.has('nps')) && forms(),
     COLLEAGUE_KPIS.some(id => kpis.has(id)) && reviews(),
     ownIds.length > 0 && own(),

@@ -19,7 +19,8 @@ import { useEmployeeKpi } from '../../lib/useEmployeeKpi';
 import { useKpiSettings } from '../../lib/useKpiSettings';
 import { useOwnKpis } from '../../lib/useOwnKpis';
 import { usePersonOwn } from '../../lib/useOwnKpiValues';
-import { usePersonTasks } from '../../lib/useTaskKpi';
+import { usePersonServices } from '../../lib/useServiceLog';
+import { utilisationOf } from '../../lib/serviceLog';
 import { usePersonFeedback } from '../../lib/useFeedbackKpi';
 import { usePersonColleagues } from '../../lib/useColleagueKpi';
 import { usePersonRebooking } from '../../lib/useRebookingKpi';
@@ -59,12 +60,20 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
 
   const { loading, error, notFound, employee, current, previous: previousKpi, today } = useEmployeeKpi(employeeId, { start, end }, previous);
-  const serviceData = usePersonTasks(employeeId, { start, end }, previous, start <= today);
+  const serviceData = usePersonServices(employeeId, { start, end }, previous, start <= today);
   // A month that has not begun still gets its weeks on the chart, empty: pass a day after its end so none is left out.
   const bars = useMemo(() => weekBars(serviceData.dates, start, end, start > today ? addDays(end, 1) : today, system), [serviceData.dates, start, end, today, system]);
 
   // Which KPIs this company uses, what it calls them and the rules (KPIs > Settings), and the KPIs it added itself.
   const { settings: company, loaded } = useKpiSettings();
+  // Time with customers out of the working day: the working days so far are those attendance counts.
+  const utilisation = useMemo(
+    () => ({
+      current: utilisationOf(serviceData.current, current?.tracked ? current.expectedDays : 0, company.hoursPerDay),
+      previous: utilisationOf(serviceData.previous, previousKpi?.tracked ? previousKpi.expectedDays : 0, company.hoursPerDay),
+    }),
+    [serviceData.current, serviceData.previous, current, previousKpi, company.hoursPerDay]
+  );
   const ownKpis = useOwnKpis();
   // The KPIs and targets of this person's role (set up on the website under KPIs > Roles and targets). With none, every KPI shows.
   const targets = useKpiTargets(employeeId, end);
@@ -205,7 +214,7 @@ export default function PersonKpis({ employeeId, mine, anchor, onAnchor, openFee
           />
         )}
         {cards && services && on('utilisation') && (
-          <UtilisationCard eyebrow={services.title} name={kpiLabel('utilisation', settings)} data={serviceData} monthName={monthName} previousName={previousName} notStarted={notStarted} />
+          <UtilisationCard eyebrow={services.title} name={kpiLabel('utilisation', settings)} data={serviceData} current={utilisation.current} previous={utilisation.previous} monthName={monthName} previousName={previousName} notStarted={notStarted} />
         )}
         {cards && customers && on('feedback') && (
           <FeedbackCard

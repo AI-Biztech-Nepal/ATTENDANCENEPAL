@@ -6,7 +6,7 @@
 // overdue only when a manager marked it not done; a task with no slot also when still open after its day. A task belongs to the month
 // its day (due_date) is in.
 //
-// - DUE: the same rule as the utilisation KPI (taskDue): its day has gone by, or it is today and its slot is over. A completed task counts
+// - DUE: taskDue: its day has gone by, or it is today and its slot is over. A completed task counts
 //   as due too, so a task finished early is not left out.
 // - ON TIME: finished by the end of its slot, or by the end of its day (Nepal time) when it has none. A task finished by the clock is on
 //   time; one a manager approved after it was sent in is on time if it was sent in by then.
