@@ -1,5 +1,6 @@
 -- Outlet manager ("KPI Task System — Workflow Design", new roles): an employee Admin or HR mark as the manager of their outlet (the
--- branch on their employee record). They keep their ordinary employee login and see, for everyone at that outlet:
+-- branch on their employee record, and any further outlets Admin or HR add). They keep their ordinary employee login and see, for
+-- everyone at those outlets:
 --
 --   * the team and who is in today (attendance, shifts, approved leave: a yes or no, never the reason),
 --   * each person's published KPI months and tasks, and the outlet's published results,
@@ -27,7 +28,39 @@ as $$
   where p.id = auth.uid() and e.is_outlet_manager and e.status = 'active' and e.company_id = p.company_id
 $$;
 
--- Everyone at that outlet, the manager included (leavers too: they have a status).
+-- Further outlets a manager looks after besides the one on their record. Admin and HR choose them; the manager cannot.
+create table if not exists outlet_manager_branches (
+  employee_id uuid not null references employees(id) on delete cascade,
+  branch_id uuid not null references branches(id) on delete cascade,
+  primary key (employee_id, branch_id)
+);
+alter table outlet_manager_branches enable row level security;
+
+drop policy if exists "outlet_manager_branches: admin or hr full access" on outlet_manager_branches;
+create policy "outlet_manager_branches: admin or hr full access" on outlet_manager_branches
+  for all to authenticated
+  using (is_admin_or_hr() and employee_id in (select e.id from employees e where e.company_id = my_company_id()))
+  with check (is_admin_or_hr() and employee_id in (select e.id from employees e where e.company_id = my_company_id())
+    and branch_id in (select b.id from branches b where b.company_id = my_company_id()));
+
+-- Every outlet the signed-in manager looks after: the one on their record and the further ones. Empty for everyone else.
+create or replace function my_outlet_ids()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select my_outlet_id() where my_outlet_id() is not null
+  union
+  select x.branch_id
+  from outlet_manager_branches x
+  join profiles p on p.employee_id = x.employee_id
+  join branches b on b.id = x.branch_id and b.company_id = p.company_id
+  where p.id = auth.uid() and my_outlet_id() is not null
+$$;
+
+-- Everyone at those outlets, the manager included (leavers too: they have a status).
 create or replace function outlet_team_ids()
 returns setof uuid
 language sql
@@ -35,7 +68,7 @@ stable
 security definer
 set search_path = public
 as $$
-  select e.id from employees e where my_outlet_id() is not null and e.branch_id = my_outlet_id() and e.company_id = my_company_id()
+  select e.id from employees e where e.branch_id in (select my_outlet_ids()) and e.company_id = my_company_id()
 $$;
 
 -- The team with the columns a manager may see, and nothing else.
@@ -95,8 +128,8 @@ as $$
   where my_outlet_id() is not null and k.company_id = my_company_id() and k.status = 'published'
 $$;
 
-revoke all on function my_outlet_id(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date), outlet_locked_months() from public, anon;
-grant execute on function my_outlet_id(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date), outlet_locked_months() to authenticated;
+revoke all on function my_outlet_id(), my_outlet_ids(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date), outlet_locked_months() from public, anon;
+grant execute on function my_outlet_id(), my_outlet_ids(), outlet_team_ids(), outlet_team(), outlet_on_leave(date), outlet_month_figures(date, date), outlet_locked_months() to authenticated;
 
 -- As in 20261203120000_kpi_month_release.sql, and a manager also reads a person at their outlet.
 create or replace function kpi_month_for(p_employee uuid, p_start date, p_end date)
@@ -173,36 +206,36 @@ create policy "kpi_form_setup: outlet manager reads" on kpi_form_setup
 -- manager is somebody else's to write down).
 drop policy if exists "kpi_audits: outlet manager reads" on kpi_audits;
 create policy "kpi_audits: outlet manager reads" on kpi_audits
-  for select to authenticated using (branch_id = my_outlet_id() and company_id = my_company_id());
+  for select to authenticated using (branch_id in (select my_outlet_ids()) and company_id = my_company_id());
 
 drop policy if exists "kpi_audits: outlet manager adds" on kpi_audits;
 create policy "kpi_audits: outlet manager adds" on kpi_audits
   for insert to authenticated
-  with check (branch_id = my_outlet_id() and company_id = my_company_id() and employee_id in (select outlet_team_ids())
+  with check (branch_id in (select my_outlet_ids()) and company_id = my_company_id() and employee_id in (select outlet_team_ids())
     and employee_id is distinct from (select p.employee_id from profiles p where p.id = auth.uid()));
 
 drop policy if exists "kpi_audits: outlet manager changes" on kpi_audits;
 create policy "kpi_audits: outlet manager changes" on kpi_audits
   for update to authenticated
-  using (branch_id = my_outlet_id() and company_id = my_company_id() and employee_id is distinct from (select p.employee_id from profiles p where p.id = auth.uid()))
-  with check (branch_id = my_outlet_id() and company_id = my_company_id() and employee_id in (select outlet_team_ids())
+  using (branch_id in (select my_outlet_ids()) and company_id = my_company_id() and employee_id is distinct from (select p.employee_id from profiles p where p.id = auth.uid()))
+  with check (branch_id in (select my_outlet_ids()) and company_id = my_company_id() and employee_id in (select outlet_team_ids())
     and employee_id is distinct from (select p.employee_id from profiles p where p.id = auth.uid()));
 
 -- Complaints of their outlet: read, write, and name who handled it from their team.
 drop policy if exists "kpi_complaints: outlet manager reads" on kpi_complaints;
 create policy "kpi_complaints: outlet manager reads" on kpi_complaints
-  for select to authenticated using (branch_id = my_outlet_id() and company_id = my_company_id());
+  for select to authenticated using (branch_id in (select my_outlet_ids()) and company_id = my_company_id());
 
 drop policy if exists "kpi_complaints: outlet manager adds" on kpi_complaints;
 create policy "kpi_complaints: outlet manager adds" on kpi_complaints
   for insert to authenticated
-  with check (branch_id = my_outlet_id() and company_id = my_company_id() and (employee_id is null or employee_id in (select outlet_team_ids())));
+  with check (branch_id in (select my_outlet_ids()) and company_id = my_company_id() and (employee_id is null or employee_id in (select outlet_team_ids())));
 
 drop policy if exists "kpi_complaints: outlet manager changes" on kpi_complaints;
 create policy "kpi_complaints: outlet manager changes" on kpi_complaints
   for update to authenticated
-  using (branch_id = my_outlet_id() and company_id = my_company_id())
-  with check (branch_id = my_outlet_id() and company_id = my_company_id() and (employee_id is null or employee_id in (select outlet_team_ids())));
+  using (branch_id in (select my_outlet_ids()) and company_id = my_company_id())
+  with check (branch_id in (select my_outlet_ids()) and company_id = my_company_id() and (employee_id is null or employee_id in (select outlet_team_ids())));
 
 -- "Entered by" reads the manager's own name. (The checks above stamp "Admin" for anyone who is not HR and has no full name.)
 -- Fires after trg_kpi_audits_check / trg_kpi_complaints_check: triggers run in name order.
@@ -227,5 +260,44 @@ create trigger trg_kpi_audits_entered_by before insert on kpi_audits
 drop trigger if exists trg_kpi_complaints_entered_by on kpi_complaints;
 create trigger trg_kpi_complaints_entered_by before insert on kpi_complaints
   for each row execute function kpi_entered_by_manager();
+
+-- The bell: a complaint written down for an outlet reaches that outlet's managers (every active manager of it, the one who wrote it
+-- down left out). It is one more kind of notice in the same table as the exit and task notices. Do not run 20261124180000 again
+-- after this: it brings back the shorter list of kinds. A failed notice never stops the complaint being saved.
+alter table employee_notifications drop constraint if exists employee_notifications_kind_check;
+alter table employee_notifications add constraint employee_notifications_kind_check
+  check (kind in ('exit_started', 'exit_updated', 'task_assigned', 'task_changed', 'complaint_received'));
+
+create or replace function notify_outlet_managers_of_complaint()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  actor_employee uuid;
+begin
+  if new.branch_id is null then
+    return new;
+  end if;
+  select p.employee_id into actor_employee from profiles p where p.id = auth.uid();
+  begin
+    insert into employee_notifications (employee_id, kind, payload)
+    select e.id, 'complaint_received',
+      jsonb_build_object('branch', (select b.name from branches b where b.id = new.branch_id), 'description', left(new.description, 200), 'received_on', new.received_on)
+    from employees e
+    where e.is_outlet_manager and e.status = 'active' and e.branch_id is not null and e.company_id = new.company_id
+      and (e.branch_id = new.branch_id or exists (select 1 from outlet_manager_branches x where x.employee_id = e.id and x.branch_id = new.branch_id))
+      and e.id is distinct from actor_employee;
+  exception when others then
+    null;
+  end;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_kpi_complaints_notify_managers on kpi_complaints;
+create trigger trg_kpi_complaints_notify_managers after insert on kpi_complaints
+  for each row execute function notify_outlet_managers_of_complaint();
 
 notify pgrst, 'reload schema';

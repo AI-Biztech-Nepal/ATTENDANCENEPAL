@@ -191,6 +191,8 @@ export default function EmployeeDetailScreen({ route }: any) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [managerError, setManagerError] = useState('');
+  // Further outlets an outlet manager looks after, besides the branch on their record.
+  const [extraOutlets, setExtraOutlets] = useState<string[]>([]);
   const [saved, setSaved] = useState(false);
 
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -237,8 +239,17 @@ export default function EmployeeDetailScreen({ route }: any) {
     [employeeId]
   );
 
+  const loadExtraOutlets = useCallback(() => {
+    supabase
+      .from('outlet_manager_branches')
+      .select('branch_id')
+      .eq('employee_id', employeeId)
+      .then(({ data }) => setExtraOutlets(((data as { branch_id: string }[] | null) ?? []).map(r => r.branch_id)));
+  }, [employeeId]);
+
   useEffect(() => {
     reload();
+    loadExtraOutlets();
     supabase.from('branches').select('*').order('name').then(({ data }) => setBranches((data as Branch[]) ?? []));
     supabase.from('departments').select('*').order('name').then(({ data }) => setDepartments((data as Department[]) ?? []));
     supabase
@@ -246,7 +257,19 @@ export default function EmployeeDetailScreen({ route }: any) {
       .select('id, name, employee_code, status')
       .order('name')
       .then(({ data }) => setPeople((data as PersonOption[]) ?? []));
-  }, [employeeId, reload]);
+  }, [employeeId, reload, loadExtraOutlets]);
+
+  // Add or take away one further outlet for this manager.
+  async function toggleExtraOutlet(branchId: string) {
+    if (!employee) return;
+    setManagerError('');
+    const on = extraOutlets.includes(branchId);
+    const { error: changeError } = on
+      ? await supabase.from('outlet_manager_branches').delete().eq('employee_id', employee.id).eq('branch_id', branchId)
+      : await supabase.from('outlet_manager_branches').insert({ employee_id: employee.id, branch_id: branchId });
+    if (changeError) return setManagerError(`Could not save: ${changeError.message}`);
+    loadExtraOutlets();
+  }
 
   // Manager of the outlet (branch) this person is on: they then see that outlet's team, results, audits and complaints (look only).
   async function toggleOutletManager() {
@@ -640,6 +663,18 @@ export default function EmployeeDetailScreen({ route }: any) {
         <View style={styles.actionRow}>
           <ActionButton label={employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'} onPress={toggleOutletManager} />
         </View>
+        {!!employee.is_outlet_manager && branches.some(b => b.id !== employee.branch_id) && (
+          <View accessibilityLabel="Further outlets this manager looks after" style={{ marginTop: 8 }}>
+            <Text style={styles.meta}>Also looks after</Text>
+            <View style={styles.actionRow}>
+              {branches
+                .filter(b => b.id !== employee.branch_id)
+                .map(b => (
+                  <ActionButton key={b.id} label={`${extraOutlets.includes(b.id) ? '✓ ' : ''}${b.name}`} onPress={() => toggleExtraOutlet(b.id)} />
+                ))}
+            </View>
+          </View>
+        )}
         {!!managerError && (
           <Text accessibilityRole="alert" style={{ marginTop: 8, fontSize: 13, fontWeight: '700', color: colors.criticalText }}>
             {managerError}

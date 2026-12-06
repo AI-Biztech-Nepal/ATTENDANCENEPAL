@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePageTitle } from '@/lib/pageTitle';
-import { useOutletTeam } from '@/lib/outlet';
+import { loadOutletBranches, useOutletTeam } from '@/lib/outlet';
 import { useTeamToday } from '@/lib/teamToday';
 import Avatar from '@/components/Avatar';
 import TeamTodayCard from '@/components/TeamTodayCard';
@@ -24,6 +25,12 @@ function Team() {
   const { team, loaded, error } = useOutletTeam();
   const { summary, nextHoliday, statusOf } = useTeamToday(team, true);
   const people = team.filter(p => p.status === 'active');
+  // A manager of several outlets sees which outlet each person is at.
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    loadOutletBranches().then(setOutlets);
+  }, []);
+  const outletOf = (id: string | null) => (outlets.length > 1 ? outlets.find(b => b.id === id)?.name : undefined);
   return (
     <>
       {error && (
@@ -35,7 +42,7 @@ function Team() {
       <section aria-label="Team" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <ul className="m-0 list-none p-0">
           {!loaded && <li className="px-5 py-8 text-center text-sm text-slate-600">Loading…</li>}
-          {loaded && people.length === 0 && !error && <li className="px-5 py-8 text-center text-sm text-slate-600">No one is at your outlet.</li>}
+          {loaded && people.length === 0 && !error && <li className="px-5 py-8 text-center text-sm text-slate-600">No one is at your {outlets.length > 1 ? 'outlets' : 'outlet'}.</li>}
           {people.map(p => {
             const status = statusOf(p.id);
             return (
@@ -44,7 +51,7 @@ function Team() {
                   <Avatar name={p.name} photoUrl={p.profile_photo_url} className="h-9 w-9 text-xs" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-extrabold text-ink">{p.name}</span>
-                    <span className="block truncate text-xs text-slate-600">{[p.designation, p.department].filter(Boolean).join(' · ')}</span>
+                    <span className="block truncate text-xs text-slate-600">{[p.designation, p.department, outletOf(p.branch_id)].filter(Boolean).join(' · ')}</span>
                   </span>
                   {status && (
                     <span title={statusTitle(status)} className="flex shrink-0 items-center gap-1.5 text-xs font-semibold tabular-nums text-slate-600">

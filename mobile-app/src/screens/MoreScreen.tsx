@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-nati
 import { supabase } from '../lib/supabase';
 import { signOutAndUnregisterPush } from '../lib/pushNotifications';
 import { useAuth } from '../lib/AuthContext';
+import { useFormSetup } from '../lib/useFormSetup';
 import { colors } from '../theme';
 import {
   BranchIcon,
@@ -41,6 +42,12 @@ const SETUP_TILES: Tile[] = [
 
 export default function MoreScreen({ navigation }: any) {
   const { profile } = useAuth();
+  // The typed-in forms a company has switched on, under their own names.
+  const { setup } = useFormSetup();
+  const entryTiles: Tile[] = [
+    ...(setup?.forms.audits.on ? [{ screen: 'Audits', label: setup.forms.audits.name, icon: TaskIcon }] : []),
+    ...(setup?.forms.complaints.on ? [{ screen: 'Complaints', label: setup.forms.complaints.name, icon: CorrectionIcon }] : []),
+  ];
   const isAdmin = profile?.role === 'admin';
   const [deviceCounts, setDeviceCounts] = useState<{ online: number; total: number } | null>(null);
 
@@ -85,6 +92,12 @@ export default function MoreScreen({ navigation }: any) {
         {renderTiles(ATTENDANCE_TILES)}
         <Text style={styles.groupTitle}>{'People & setup'}</Text>
         {renderTiles(SETUP_TILES)}
+        {entryTiles.length > 0 && (
+          <>
+            <Text style={styles.groupTitle}>KPI data</Text>
+            {renderTiles(entryTiles)}
+          </>
+        )}
 
         <TouchableOpacity style={styles.signOut} onPress={() => signOutAndUnregisterPush()}>
           <SignOutIcon size={18} color={colors.criticalText} />

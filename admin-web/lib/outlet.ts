@@ -44,11 +44,11 @@ export function useOutletTeam(): { team: Employee[]; loaded: boolean; error: str
   return state;
 }
 
-/** The manager's own outlet as the pickers want it: one entry, or none. */
+/** The manager's outlets as the pickers want them: one entry for most managers, several for one who looks after more, none for anyone else. */
 export async function loadOutletBranches(): Promise<{ id: string; name: string }[]> {
-  const { data: id } = await supabase.rpc('my_outlet_id');
-  if (!id) return [];
-  const { data } = await supabase.from('branches').select('id, name').eq('id', id as string);
+  const { data: ids } = await supabase.rpc('my_outlet_ids');
+  if (!ids || (ids as string[]).length === 0) return [];
+  const { data } = await supabase.from('branches').select('id, name').in('id', ids as string[]).order('name');
   return (data as { id: string; name: string }[] | null) ?? [];
 }
 

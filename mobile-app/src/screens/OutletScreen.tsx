@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { buildMonth, formatAdDate, monthDateRange, stepAnchor, todayAnchor } from '../lib/calendar';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { otherCalendarSpan } from '../lib/kpi';
-import { useOutletId, useOutletTeam } from '../lib/outlet';
+import { loadOutletBranches, useOutletId, useOutletTeam } from '../lib/outlet';
 import { teamAttendance, type TeamFigures } from '../lib/outletResults';
 import { useTeamToday, type TodayStatus } from '../lib/teamToday';
 import { useMyEmployeeId } from '../lib/useMyKpi';
@@ -14,8 +14,10 @@ import type { Task } from '../types';
 import { colors } from '../theme';
 import { Message, MonthStepper, Page, Segmented, SLATE } from '../components/kpi/KpiUi';
 import PublishedFigures from '../components/kpi/PublishedFigures';
+import AuditsEntry from '../components/kpi/AuditsEntry';
+import ComplaintsEntry from '../components/kpi/ComplaintsEntry';
 
-type Section = 'team' | 'results';
+type Section = 'team' | 'results' | 'audits' | 'complaints';
 
 const DOT: Record<TodayStatus['kind'], string> = { in: '#059669', late: '#f59e0b', leave: '#0ea5e9', absent: '#dc2626', off: '#94a3b8' };
 const statusText = (s: TodayStatus) => (s.kind === 'in' ? (s.time ?? 'In') : { late: 'Late', leave: 'Leave', absent: 'Absent', off: 'Off' }[s.kind]);
@@ -27,7 +29,7 @@ const taskStatus = (t: Task) => {
 
 /**
  * The outlet manager's page: the team at their outlet (how each person's day stands, a person's published KPIs and tasks) and the outlet's
- * results for a published month. Look only. Writing down audits and complaints is on the website. Same as admin-web/app/(employee)/outlet.
+ * results for a published month, and the audits and complaints of their outlets, which they can write down. Look only otherwise. Same as admin-web/app/(employee)/outlet.
  */
 export default function OutletScreen() {
   const outletId = useOutletId();
@@ -58,11 +60,17 @@ export default function OutletScreen() {
           options={[
             { id: 'team', label: 'Team' },
             { id: 'results', label: 'Results' },
+            { id: 'audits', label: 'Audits' },
+            { id: 'complaints', label: 'Complaints' },
           ]}
           onChange={setSection}
         />
       )}
-      {section === 'results' ? (
+      {section === 'audits' && !personId ? (
+        <AuditsEntry outlet />
+      ) : section === 'complaints' && !personId ? (
+        <ComplaintsEntry outlet />
+      ) : section === 'results' ? (
         <Results anchor={anchor} onAnchor={setAnchor} onOpen={id => { setPersonId(id); setSection('team'); }} />
       ) : personId ? (
         <Person id={personId} anchor={anchor} onAnchor={setAnchor} onBack={() => setPersonId(null)} />
@@ -77,6 +85,12 @@ function Team({ onOpen }: { onOpen: (id: string) => void }) {
   const { team, loaded, error } = useOutletTeam();
   const { summary, statusOf } = useTeamToday(team, true);
   const people = team.filter(p => p.status === 'active');
+  // A manager of several outlets sees which outlet each person is at.
+  const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    loadOutletBranches().then(setOutlets);
+  }, []);
+  const outletOf = (id: string | null) => (outlets.length > 1 ? outlets.find(b => b.id === id)?.name : undefined);
   return (
     <>
       {error ? <Message title={error} /> : null}
@@ -86,7 +100,7 @@ function Team({ onOpen }: { onOpen: (id: string) => void }) {
         </Text>
       )}
       {!loaded ? <Text style={{ fontSize: 14, color: SLATE[600] }}>Loading…</Text> : null}
-      {loaded && people.length === 0 && !error ? <Message title="No one is at your outlet." /> : null}
+      {loaded && people.length === 0 && !error ? <Message title={outlets.length > 1 ? 'No one is at your outlets.' : 'No one is at your outlet.'} /> : null}
       <View style={{ gap: 8 }}>
         {people.map(p => {
           const status = statusOf(p.id);
@@ -94,7 +108,7 @@ function Team({ onOpen }: { onOpen: (id: string) => void }) {
             <TouchableOpacity key={p.id} accessibilityRole="button" accessibilityLabel={`${p.name}, open`} onPress={() => onOpen(p.id)} style={s.row}>
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{p.name}</Text>
-                <Text style={s.sub}>{[p.designation, p.department].filter(Boolean).join(' · ')}</Text>
+                <Text style={s.sub}>{[p.designation, p.department, outletOf(p.branch_id)].filter(Boolean).join(' · ')}</Text>
               </View>
               {status ? (
                 <View style={s.status}>

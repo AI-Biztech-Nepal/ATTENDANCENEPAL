@@ -295,6 +295,8 @@ export default function EmployeeCvPage() {
   const [openConduct, setOpenConduct] = useState<number | null>(null);
   const [exitStatus, setExitStatus] = useState<string | null>(null);
   const [directReports, setDirectReports] = useState<{ id: string; name: string }[] | null>(null);
+  // Further outlets an outlet manager looks after, besides the branch on their record.
+  const [extraOutlets, setExtraOutlets] = useState<string[]>([]);
 
   function reload() {
     supabase
@@ -327,6 +329,11 @@ export default function EmployeeCvPage() {
       .select('*')
       .order('name')
       .then(({ data }) => setBranches(data ?? []));
+    supabase
+      .from('outlet_manager_branches')
+      .select('branch_id')
+      .eq('employee_id', employeeId)
+      .then(({ data }) => setExtraOutlets(((data as { branch_id: string }[] | null) ?? []).map(r => r.branch_id)));
     supabase
       .from('departments')
       .select('*')
@@ -545,6 +552,20 @@ export default function EmployeeCvPage() {
       .from('employees')
       .update({ is_outlet_manager: !employee.is_outlet_manager })
       .eq('id', employee.id);
+    if (error) {
+      alert(`Could not save: ${error.message}`);
+      return;
+    }
+    reload();
+  }
+
+  // Add or take away one further outlet for this manager.
+  async function handleToggleExtraOutlet(branchId: string) {
+    if (!employee) return;
+    const on = extraOutlets.includes(branchId);
+    const { error } = on
+      ? await supabase.from('outlet_manager_branches').delete().eq('employee_id', employee.id).eq('branch_id', branchId)
+      : await supabase.from('outlet_manager_branches').insert({ employee_id: employee.id, branch_id: branchId });
     if (error) {
       alert(`Could not save: ${error.message}`);
       return;
@@ -1196,6 +1217,27 @@ export default function EmployeeCvPage() {
               {employee.is_outlet_manager && <Badge tone="neutral">Outlet manager</Badge>}
             </h1>
             <p className="mt-1.5 text-[15px] font-bold text-slate-700">{[employee.designation, employee.department, branch?.name].filter(Boolean).join(' · ') || '—'}</p>
+            {employee.is_outlet_manager && branches.some(b => b.id !== employee.branch_id) && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Further outlets this manager looks after">
+                <span className="text-xs font-bold text-slate-600">Also looks after</span>
+                {branches
+                  .filter(b => b.id !== employee.branch_id)
+                  .map(b => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      aria-pressed={extraOutlets.includes(b.id)}
+                      onClick={() => handleToggleExtraOutlet(b.id)}
+                      className={`rounded-full border px-3 py-1 text-xs font-bold ${
+                        extraOutlets.includes(b.id) ? 'border-accent bg-accent/10 text-accent' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {extraOutlets.includes(b.id) ? '✓ ' : ''}
+                      {b.name}
+                    </button>
+                  ))}
+              </div>
+            )}
             <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] font-semibold text-slate-600">
               {employee.phone && (
                 <a href={`tel:${employee.phone}`} className="hover:underline">
@@ -1236,7 +1278,7 @@ export default function EmployeeCvPage() {
             <button
               type="button"
               onClick={handleToggleOutletManager}
-              title="Sees the team, results, audits and complaints of the branch this person is on. They can look and write down audits and complaints, nothing else."
+              title="Sees the team, results, audits and complaints of the branch this person is on, and of any further outlets you add below. They can look and write down audits and complaints, nothing else."
               className={`flex h-[42px] items-center rounded-xl border px-4 text-sm font-bold ${
                 employee.is_outlet_manager ? 'border-accent bg-accent/10 text-accent' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
               }`}

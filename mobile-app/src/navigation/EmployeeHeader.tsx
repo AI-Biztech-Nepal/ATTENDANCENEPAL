@@ -7,7 +7,7 @@ import { signOutAndUnregisterPush } from '../lib/pushNotifications';
 import CalendarSystemSwitch from '../components/CalendarSystemSwitch';
 import EmployeeNotificationsModal from '../components/EmployeeNotificationsModal';
 import { BellIcon } from '../components/icons';
-import { isTaskNotice, useMyNotifications, type EmployeeNotification } from '../lib/employeeNotifications';
+import { isComplaintNotice, isTaskNotice, useMyNotifications, type EmployeeNotification } from '../lib/employeeNotifications';
 import HeaderBackButton from './HeaderBackButton';
 
 // The employee's own `employees.name`/`profile_photo_url` (not the login
@@ -29,10 +29,11 @@ export default function EmployeeHeader({ options, navigation, route }: any) {
   function openBell() {
     setBellOpen(true);
   }
-  /** A task notice opens My Tasks; an exit notice opens the Exit tab. */
+  /** A task notice opens My Tasks; a complaint notice opens Outlet; an exit notice opens the Exit tab. */
   function openNotice(n: EmployeeNotification) {
     setBellOpen(false);
-    if (isTaskNotice(n)) navigation.navigate('Tasks');
+    if (isComplaintNotice(n)) navigation.navigate('Outlet');
+    else if (isTaskNotice(n)) navigation.navigate('Tasks');
     else navigation.navigate('Profile', { tab: 'exit', at: Date.now() });
   }
 

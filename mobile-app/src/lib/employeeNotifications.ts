@@ -22,12 +22,15 @@ export type TaskNoticePayload = {
   reason?: string | null;
 };
 
+/** What a complaint notice carries (20261206200000_outlet_manager.sql): the outlet, what happened and the day it was received. */
+export type ComplaintNoticePayload = { branch?: string | null; description?: string | null; received_on?: string | null };
+
 const REMINDER = { rework: 'Rework needed', due_soon: 'Due soon', overdue: 'Overdue', verified: 'Verified', sent_back: 'Sent back' };
 
 export type EmployeeNotification = {
   id: string;
-  kind: 'exit_started' | 'exit_updated' | 'task_assigned' | 'task_changed';
-  payload: ({ changes?: NotificationChange[] } & TaskNoticePayload) | null;
+  kind: 'exit_started' | 'exit_updated' | 'task_assigned' | 'task_changed' | 'complaint_received';
+  payload: ({ changes?: NotificationChange[] } & TaskNoticePayload & ComplaintNoticePayload) | null;
   created_at: string;
   read_at: string | null;
 };
@@ -79,7 +82,10 @@ export function describeChange(c: NotificationChange, system: CalendarSystem): s
 
 export const isTaskNotice = (n: Pick<EmployeeNotification, 'kind'>) => n.kind === 'task_assigned' || n.kind === 'task_changed';
 
+export const isComplaintNotice = (n: Pick<EmployeeNotification, 'kind'>) => n.kind === 'complaint_received';
+
 export function notificationTitle(n: Pick<EmployeeNotification, 'kind' | 'payload'>): string {
+  if (isComplaintNotice(n)) return n.payload?.branch ? `New complaint at ${n.payload.branch}` : 'New complaint at your outlet';
   const task = n.payload?.title?.trim() || 'a task';
   if (isTaskNotice(n) && n.payload?.event && REMINDER[n.payload.event]) return `${REMINDER[n.payload.event]}: ${task}`;
   if (n.kind === 'task_assigned') return `New task: ${task}`;
@@ -109,6 +115,7 @@ export function timeAgo(iso: string): string {
 
 /** The lines under a notification's title. */
 export function notificationLines(n: Pick<EmployeeNotification, 'kind' | 'payload'>, system: CalendarSystem): string[] {
+  if (isComplaintNotice(n)) return [n.payload?.description?.trim() || '', n.payload?.received_on ? `Received ${formatAdDate(n.payload.received_on, system)}` : ''].filter(Boolean);
   if (isTaskNotice(n)) return [taskWhen(n.payload, system), ...((n.payload?.event === 'rework' || n.payload?.event === 'sent_back') && n.payload.reason ? [n.payload.reason] : [])];
   if (n.kind === 'exit_started') return ['Open your Exit tab to see the steps.'];
   return (n.payload?.changes ?? []).map(c => describeChange(c, system)).filter(Boolean);

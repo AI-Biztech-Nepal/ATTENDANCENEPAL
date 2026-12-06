@@ -20,6 +20,8 @@ import LeaveRequestScreen from './src/screens/LeaveRequestScreen';
 import FixPunchScreen from './src/screens/FixPunchScreen';
 import EmployeesScreen from './src/screens/EmployeesScreen';
 import EmployeeDetailScreen from './src/screens/EmployeeDetailScreen';
+import AuditsScreen from './src/screens/AuditsScreen';
+import ComplaintsScreen from './src/screens/ComplaintsScreen';
 import AdminPayrollDetailScreen from './src/screens/AdminPayrollDetailScreen';
 import PayrollScreen from './src/screens/PayrollScreen';
 import TasksScreen from './src/screens/TasksScreen';
@@ -246,6 +248,8 @@ function MoreStackScreen() {
       <MoreStack.Screen name="Tasks" component={TasksScreen} options={{ title: 'Tasks & Rewards' }} />
       <MoreStack.Screen name="Payroll" component={PayrollScreen} options={{ title: 'Payroll' }} />
       <MoreStack.Screen name="PayrollDetail" component={AdminPayrollDetailScreen} options={{ title: 'Payroll Detail' }} />
+      <MoreStack.Screen name="Audits" component={AuditsScreen} options={{ title: 'Audits' }} />
+      <MoreStack.Screen name="Complaints" component={ComplaintsScreen} options={{ title: 'Complaints' }} />
       {isAdmin && (
         <>
           <MoreStack.Screen name="Shifts" component={ShiftsScreen} options={{ title: 'Shift Roster Management' }} />
