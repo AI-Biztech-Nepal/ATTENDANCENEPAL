@@ -14,6 +14,7 @@ import CalendarSystemSwitch from './CalendarSystemSwitch';
 import EmployeeBell from './EmployeeBell';
 import { useMyNotifications } from '@/lib/employeeNotifications';
 import BodyFontClass from './BodyFontClass';
+import { STAFF_ROLES, type StaffRole } from '@/lib/staffRole';
 
 const TABS = [
   { href: '/checkin', label: 'Check In/Out', icon: CheckInIcon },
@@ -27,7 +28,11 @@ const TABS = [
 const FEEDBACK_TAB = { href: '/my-feedback', label: 'Feedback', icon: FeedbackTabIcon };
 // Only an outlet manager has it: their outlet's team, results, audits and complaints (pages under /outlet).
 const OUTLET_TAB = { href: '/outlet', label: 'Outlet', icon: OutletTabIcon };
-const onTab = (pathname: string, href: string) => pathname === href || (href === '/outlet' && pathname.startsWith('/outlet/'));
+// Front desk, attendant supervisor or finance (20261206210000_staff_roles.sql): one more page of their own, named after the role.
+const ROLE_TAB = { href: '/desk', label: 'Front desk', icon: OutletTabIcon };
+const roleTab = (r: (typeof STAFF_ROLES)[number]) => ({ ...ROLE_TAB, href: r.href, label: r.id === 'attendant_supervisor' ? 'Supervisor' : r.label });
+const ROLE_PAGES = STAFF_ROLES.map(r => r.href);
+const onTab = (pathname: string, href: string) => pathname === href || ((href === '/outlet' || ROLE_PAGES.includes(href)) && pathname.startsWith(href + '/'));
 
 /**
  * The employee pages' frame, mounted ONCE by app/(employee)/layout.tsx and kept
@@ -63,6 +68,7 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
   const [linked, setLinked] = useState(true);
   const [isHr, setIsHr] = useState(false);
   const [isOutletManager, setIsOutletManager] = useState(false);
+  const [staffRole, setStaffRole] = useState<StaffRole | null>(null);
   // One fetch for both headers (phone and computer); reloaded as the person moves around the portal.
   const notifications = useMyNotifications(pathname);
 
@@ -98,6 +104,10 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
       const { data: outletId } = await supabase.rpc('my_outlet_id');
       if (!active) return;
       setIsOutletManager(!!outletId);
+      // No role, or a database without staff roles yet: no role page.
+      const { data: role } = await supabase.rpc('my_staff_role');
+      if (!active) return;
+      setStaffRole((role as StaffRole | null) ?? null);
       if (!profile.employee_id) {
         setLinked(false);
         setName(data.session.user.email?.split('@')[0] ?? 'Employee');
@@ -139,7 +149,7 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
       .join('')
       .toUpperCase() || 'E';
   const isHome = pathname === '/checkin';
-  const tabs = [...TABS.slice(0, -1), ...(isOutletManager ? [OUTLET_TAB] : []), FEEDBACK_TAB, TABS[TABS.length - 1]];
+  const tabs = [...TABS.slice(0, -1), ...(isOutletManager ? [OUTLET_TAB] : []), ...(STAFF_ROLES.some(r => r.id === staffRole) ? [roleTab(STAFF_ROLES.find(r => r.id === staffRole)!)] : []), FEEDBACK_TAB, TABS[TABS.length - 1]];
   const account = { name, designation, photoUrl, initials, isHr, onSignOut: handleSignOut };
 
   return (
@@ -424,7 +434,7 @@ const SLOT = 'flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px]
 function PhoneTabBar({ pathname, tabs }: { pathname: string; tabs: typeof TABS }) {
   const [open, setOpen] = useState(false);
   const pick = (href: string) => tabs.find(t => t.href === href)!;
-  const more = [...PHONE_MORE, ...(tabs.some(t => t.href === '/outlet') ? ['/outlet'] : [])].map(pick);
+  const more = [...PHONE_MORE, ...tabs.map(t => t.href).filter(h => h === '/outlet' || ROLE_PAGES.includes(h))].map(pick);
   const moreActive = more.some(t => onTab(pathname, t.href));
   const home = pick('/checkin');
   const homeActive = pathname === home.href;

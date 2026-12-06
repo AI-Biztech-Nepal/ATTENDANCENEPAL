@@ -1,24 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import { useCalendarSystem } from '@/lib/calendarSystem';
-import { buildMonth, formatAdDate, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
+import { buildMonth, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
 import { otherCalendarSpan } from '@/lib/kpi';
 import { useOutletTeam } from '@/lib/outlet';
 import { useTeamToday } from '@/lib/teamToday';
 import { monthShown, notShownText, useMonthFor } from '@/lib/useKpiMonths';
-import { withTimeStatus } from '@/lib/taskSchedule';
-import type { Task } from '@/lib/types';
 import Avatar from '@/components/Avatar';
 import MonthStepper from '@/components/kpi/MonthStepper';
 import PublishedFigures from '@/components/kpi/PublishedFigures';
 import OutletPage from '@/components/outlet/OutletParts';
 import { STATUS_DOT, statusText, statusTitle } from '@/components/EmployeeListPanel';
-import { statusLabel } from '@/components/tasks/taskStyles';
+import PersonTasks from '@/components/outlet/PersonTasks';
 
 // One person at the outlet, for their manager: how their day stands, their published KPIs for the month, and their tasks. Look only.
 export default function OutletPersonPage() {
@@ -29,8 +26,6 @@ export default function OutletPersonPage() {
     </OutletPage>
   );
 }
-
-const hhmm = (t: string | null) => (t ? t.slice(0, 5) : '');
 
 function Person() {
   const { id } = useParams<{ id: string }>();
@@ -45,28 +40,6 @@ function Person() {
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
   const month = useMonthFor(person ? person.id : null, start, end);
-
-  const [tasks, setTasks] = useState<{ key: string; rows: Task[]; error: string } | null>(null);
-  const key = `${id}|${start}|${end}`;
-  useEffect(() => {
-    let live = true;
-    supabase
-      .from('tasks')
-      .select('*')
-      .eq('assigned_to', id)
-      .gte('due_date', start)
-      .lte('due_date', end)
-      .order('due_date', { ascending: false })
-      .order('start_time', { ascending: false })
-      .then(({ data, error }) => {
-        if (live) setTasks({ key, rows: (data as Task[] | null) ?? [], error: error ? `Could not load the tasks: ${error.message}` : '' });
-      });
-    return () => {
-      live = false;
-    };
-  }, [id, start, end, key]);
-  const shown = tasks?.key === key ? tasks : null;
-  const now = Date.now();
 
   if (loaded && !person) {
     return (
@@ -114,28 +87,7 @@ function Person() {
       )}
       {!month.loaded && <p className="m-0 text-sm text-slate-600">Loading…</p>}
 
-      <section aria-labelledby="person-tasks" className="overflow-hidden rounded-xl border border-slate-200 bg-white pt-5 shadow-sm">
-        <h2 id="person-tasks" className="m-0 px-5 pb-3.5 text-lg font-extrabold text-ink">
-          Tasks
-        </h2>
-        {shown?.error && (
-          <p role="alert" className="m-0 px-5 pb-4 text-sm font-semibold text-critical-text">
-            {shown.error}
-          </p>
-        )}
-        <ul className="m-0 list-none border-t border-slate-200 p-0">
-          {!shown && <li className="px-5 py-8 text-center text-sm text-slate-600">Loading…</li>}
-          {shown && shown.rows.length === 0 && !shown.error && <li className="px-5 py-8 text-center text-sm text-slate-600">No tasks in {label}.</li>}
-          {shown?.rows.map(t => (
-            <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-slate-100 px-5 py-3 text-[13px] text-slate-700 last:border-0">
-              <span className="w-[110px] shrink-0 whitespace-nowrap tabular-nums">{t.due_date ? formatAdDate(t.due_date, system) : '—'}</span>
-              <span className="w-[110px] shrink-0 whitespace-nowrap tabular-nums text-slate-600">{t.start_time && t.end_time ? `${hhmm(t.start_time)}–${hhmm(t.end_time)}` : ''}</span>
-              <span className="min-w-0 flex-1 font-semibold text-ink">{t.title}</span>
-              <span className="shrink-0 font-bold">{statusLabel(withTimeStatus(t, now))}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <PersonTasks personId={id} start={start} end={end} label={label} />
     </>
   );
 }

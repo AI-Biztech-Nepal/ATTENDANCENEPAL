@@ -81,7 +81,8 @@ export default function OutletScreen() {
   );
 }
 
-function Team({ onOpen }: { onOpen: (id: string) => void }) {
+/** The team, each person with how their day stands. Without `onOpen` a row is plain (the front desk's and the supervisor's own pages use this too). */
+export function Team({ onOpen }: { onOpen?: (id: string) => void }) {
   const { team, loaded, error } = useOutletTeam();
   const { summary, statusOf } = useTeamToday(team, true);
   const people = team.filter(p => p.status === 'active');
@@ -104,8 +105,8 @@ function Team({ onOpen }: { onOpen: (id: string) => void }) {
       <View style={{ gap: 8 }}>
         {people.map(p => {
           const status = statusOf(p.id);
-          return (
-            <TouchableOpacity key={p.id} accessibilityRole="button" accessibilityLabel={`${p.name}, open`} onPress={() => onOpen(p.id)} style={s.row}>
+          const content = (
+            <>
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{p.name}</Text>
                 <Text style={s.sub}>{[p.designation, p.department, outletOf(p.branch_id)].filter(Boolean).join(' · ')}</Text>
@@ -116,7 +117,16 @@ function Team({ onOpen }: { onOpen: (id: string) => void }) {
                   <Text style={s.statusText}>{statusText(status)}</Text>
                 </View>
               ) : null}
+            </>
+          );
+          return onOpen ? (
+            <TouchableOpacity key={p.id} accessibilityRole="button" accessibilityLabel={`${p.name}, open`} onPress={() => onOpen(p.id)} style={s.row}>
+              {content}
             </TouchableOpacity>
+          ) : (
+            <View key={p.id} style={s.row}>
+              {content}
+            </View>
           );
         })}
       </View>
@@ -141,26 +151,6 @@ function Person({ id, anchor, onAnchor, onBack }: AnchorProps & { id: string; on
   const { statusOf } = useTeamToday(team, true);
   const status = person ? statusOf(person.id) : null;
   const month = useMonthFor(id, start, end);
-
-  const key = `${id}|${start}|${end}`;
-  const [tasks, setTasks] = useState<{ key: string; rows: Task[]; error: string } | null>(null);
-  useEffect(() => {
-    let live = true;
-    supabase
-      .from('tasks')
-      .select('*')
-      .eq('assigned_to', id)
-      .gte('due_date', start)
-      .lte('due_date', end)
-      .order('due_date', { ascending: false })
-      .then(({ data, error }) => {
-        if (live) setTasks({ key, rows: (data as Task[] | null) ?? [], error: error ? `Could not load the tasks: ${error.message}` : '' });
-      });
-    return () => {
-      live = false;
-    };
-  }, [id, start, end, key]);
-  const shown = tasks?.key === key ? tasks : null;
 
   if (loaded && !person) {
     return (
@@ -193,6 +183,35 @@ function Person({ id, anchor, onAnchor, onBack }: AnchorProps & { id: string; on
       {month.loaded && !monthShown(month) && !month.error ? <Message title={notShownText(month, label, system)} /> : null}
       {!month.loaded ? <Text style={{ fontSize: 14, color: SLATE[600] }}>Loading…</Text> : null}
 
+      <PersonTasks id={id} start={start} end={end} label={label} />
+    </>
+  );
+}
+
+/** One person's tasks for the days from `start` to `end`, newest first. Look only. */
+export function PersonTasks({ id, start, end, label }: { id: string; start: string; end: string; label: string }) {
+  const { system } = useCalendarSystem();
+  const key = `${id}|${start}|${end}`;
+  const [tasks, setTasks] = useState<{ key: string; rows: Task[]; error: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    supabase
+      .from('tasks')
+      .select('*')
+      .eq('assigned_to', id)
+      .gte('due_date', start)
+      .lte('due_date', end)
+      .order('due_date', { ascending: false })
+      .then(({ data, error }) => {
+        if (live) setTasks({ key, rows: (data as Task[] | null) ?? [], error: error ? `Could not load the tasks: ${error.message}` : '' });
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, start, end, key]);
+  const shown = tasks?.key === key ? tasks : null;
+  return (
+    <>
       <Text style={s.section}>Tasks</Text>
       {shown?.error ? <Message title={shown.error} /> : null}
       {!shown ? <Text style={{ fontSize: 14, color: SLATE[600] }}>Loading…</Text> : null}

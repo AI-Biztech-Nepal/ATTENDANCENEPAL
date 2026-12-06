@@ -3,8 +3,9 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { colors } from '../theme';
 import { CardIcon, PersonIcon, UsersIcon, type IconProps } from '../components/icons';
 import { useOutletId } from '../lib/outlet';
+import { staffRoleLabel, useStaffRole } from '../lib/staffRole';
 
-type Tile = { screen: 'Payroll' | 'Profile' | 'Outlet'; label: string; icon: (p: IconProps) => JSX.Element };
+type Tile = { screen: 'Payroll' | 'Profile' | 'Outlet' | 'Role'; label: string; icon: (p: IconProps) => JSX.Element };
 
 // The employee pages that are not one of the four bottom tabs, so the bar stays at five slots like the website's phone bar
 // (admin-web/components/EmployeeShell.tsx: More holds Payroll, Feedback and Profile; Feedback is a section of the KPIs tab here).
@@ -18,7 +19,9 @@ const OUTLET_TILE: Tile = { screen: 'Outlet', label: 'Outlet', icon: UsersIcon }
 
 export default function EmployeeMoreScreen({ navigation }: any) {
   const outletId = useOutletId();
-  const tiles = outletId ? [...TILES, OUTLET_TILE] : TILES;
+  // Front desk, attendant supervisor or finance (Admin / HR give it): one more page of their own, named after the role.
+  const role = useStaffRole();
+  const tiles = [...TILES, ...(outletId ? [OUTLET_TILE] : []), ...(role ? [{ screen: 'Role' as const, label: staffRoleLabel(role) ?? 'My role', icon: UsersIcon }] : [])];
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
       <View style={styles.grid}>

@@ -11,6 +11,7 @@ import { useFormSetup } from '../../lib/useFormSetup';
 import type { Employee } from '../../types';
 import { colors } from '../../theme';
 import { Message, SLATE } from './KpiUi';
+import { Field } from './FormParts';
 
 // The pieces the typed-in forms (audits, complaints) share on the phone: the same ones as admin-web/components/kpi/EntryParts.tsx. Admin / HR
 // type for everyone and every branch; an outlet manager (`outlet`) for their own outlets' team and branches only.
@@ -41,6 +42,35 @@ export function FormGate({ form, children }: { form: FormId; children: (setup: F
   if (error) return <Message title={error} />;
   if (!setup?.forms[form].on) return <Message title="This form is not switched on." />;
   return <>{children(setup)}</>;
+}
+
+/** A time typed as HH:MM ("9:30" is read as 09:30), or null when it is not a time. The phone has no time box like the website's. */
+export function readTime(text: string): string | null {
+  const m = /^([0-9]{1,2}):([0-9]{2})$/.exec(text.trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2]}`;
+}
+
+/** The draft with each named time box read as HH:MM (an empty one stays empty), or the first one that is not a time. */
+export function readTimes<D extends Record<string, string>>(draft: D, fields: (keyof D & string)[]): { draft: D; bad: { field: keyof D & string; message: string } | null } {
+  const next: Record<string, string> = { ...draft };
+  for (const field of fields) {
+    if (!draft[field].trim()) continue;
+    const t = readTime(draft[field]);
+    if (!t) return { draft, bad: { field, message: 'Type the time as HH:MM, like 09:30.' } };
+    next[field] = t;
+  }
+  return { draft: next as D, bad: null };
+}
+
+/** A box for a time of day, typed as HH:MM. */
+export function TimeField({ label, value, onChange, error, optional }: { label: string; value: string; onChange: (v: string) => void; error: string; optional?: boolean }) {
+  return (
+    <>
+      <Field label={label} value={value} onChange={onChange} placeholder="HH:MM" keyboard="numbers-and-punctuation" maxLength={5} error={!!error} optional={optional} />
+      <ErrorLine text={error} />
+    </>
+  );
 }
 
 /** What went wrong, or what was just saved, above a form's buttons. */

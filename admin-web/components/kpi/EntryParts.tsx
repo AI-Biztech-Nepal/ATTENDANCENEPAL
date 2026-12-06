@@ -22,9 +22,16 @@ export const ENTRY_TH = 'px-3 py-3 text-xs font-extrabold uppercase tracking-wid
 
 /** Who is typing on the entry pages: Admin / HR (everyone, every branch, back to KPI data), or an outlet manager, who writes down their
  * own outlet's audits and complaints (their team, their branch, back to Outlet; no checklist editing). */
-const EntryScope = createContext({ outlet: false });
+// `home` is where the back link goes: the Outlet page by default for outlet == true, a role's own page for the front desk, none (null) for Finance.
+const EntryScope = createContext<{ outlet: boolean; home?: { href: string; label: string } | null }>({ outlet: false });
 export const EntryScopeProvider = EntryScope.Provider;
 export const useEntryScope = () => useContext(EntryScope);
+
+/** The back link of an entry page, or null for none. */
+function useEntryHome() {
+  const { outlet, home } = useEntryScope();
+  return home !== undefined ? home : outlet ? { href: '/outlet', label: 'Outlet' } : { href: '/kpi-data', label: 'KPI data' };
+}
 
 /** Everyone in the company and its branches (`outlets`), for the pickers; for an outlet manager the team and the outlet. */
 export function useStaffAndOutlets() {
@@ -47,7 +54,7 @@ export function useStaffAndOutlets() {
 /** Shows a form's page only to a company that switched the form on, and hands the page that company's setup. */
 export function FormGate({ form, children }: { form: FormId; children: (setup: FormSetup) => React.ReactNode }) {
   const { loading, setup, error } = useFormSetup();
-  const { outlet } = useEntryScope();
+  const home = useEntryHome();
   if (loading) return <p className="m-0 text-sm text-slate-600">Loading…</p>;
   if (error) {
     return (
@@ -62,9 +69,11 @@ export function FormGate({ form, children }: { form: FormId; children: (setup: F
         <p role="alert" className="m-0 text-sm font-semibold text-ink">
           This form is not switched on.
         </p>
-        <Link href={outlet ? '/outlet' : '/kpi-data'} className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
-          ‹ {outlet ? 'Outlet' : 'KPI data'}
-        </Link>
+        {home && (
+          <Link href={home.href} className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
+            ‹ {home.label}
+          </Link>
+        )}
       </div>
     );
   }
@@ -73,12 +82,16 @@ export function FormGate({ form, children }: { form: FormId; children: (setup: F
 
 /** The way back to the list of data types, and the month whose entries are listed. */
 export function EntryHeader({ label, subtitle, onStep }: { label: string; subtitle: string; onStep: (direction: 1 | -1) => void }) {
-  const { outlet } = useEntryScope();
+  const home = useEntryHome();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link href={outlet ? '/outlet' : '/kpi-data'} className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
-        ‹ {outlet ? 'Outlet' : 'KPI data'}
-      </Link>
+      {home ? (
+        <Link href={home.href} className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
+          ‹ {home.label}
+        </Link>
+      ) : (
+        <span />
+      )}
       <MonthStepper label={label} subtitle={subtitle} onPrevious={() => onStep(-1)} onNext={() => onStep(1)} />
     </div>
   );

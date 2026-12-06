@@ -24,9 +24,11 @@ export function useOutletId(): string | null | undefined {
 
 /** The manager's outlets: one entry for most managers, several for one who looks after more, none for anyone else. */
 export async function loadOutletBranches(): Promise<{ id: string; name: string }[]> {
-  const { data: ids } = await supabase.rpc('my_outlet_ids');
-  if (!ids || (ids as string[]).length === 0) return [];
-  const { data } = await supabase.from('branches').select('id, name').in('id', ids as string[]).order('name');
+  // A manager's outlets, or the one outlet of a front desk person or supervisor (20261206210000_staff_roles.sql).
+  const [{ data: ids }, { data: desk }] = await Promise.all([supabase.rpc('my_outlet_ids'), supabase.rpc('my_desk_branch')]);
+  const all = [...((ids as string[] | null) ?? []), ...(desk ? [desk as string] : [])];
+  if (all.length === 0) return [];
+  const { data } = await supabase.from('branches').select('id, name').in('id', all).order('name');
   return (data as { id: string; name: string }[] | null) ?? [];
 }
 

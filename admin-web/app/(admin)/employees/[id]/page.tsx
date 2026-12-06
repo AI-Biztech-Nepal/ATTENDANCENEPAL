@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 import { usePageTitle } from '@/lib/pageTitle';
 import { useCompanyName } from '@/lib/companyName';
 import Badge from '@/components/Badge';
+import { STAFF_ROLES, staffRoleLabel, type StaffRole } from '@/lib/staffRole';
 import DatePicker from '@/components/DatePicker';
 import PhotoCropModal from '@/components/PhotoCropModal';
 import PhotoViewer from '@/components/PhotoViewer';
@@ -551,6 +552,26 @@ export default function EmployeeCvPage() {
     const { error } = await supabase
       .from('employees')
       .update({ is_outlet_manager: !employee.is_outlet_manager })
+      .eq('id', employee.id);
+    if (error) {
+      alert(`Could not save: ${error.message}`);
+      return;
+    }
+    reload();
+  }
+
+  // Front desk, attendant supervisor or finance: one role at a time; choosing the one they have takes it away. The first two work on the branch
+  // this person is on.
+  async function handleSetStaffRole(role: StaffRole) {
+    if (!employee) return;
+    const r = STAFF_ROLES.find(x => x.id === role)!;
+    if (employee.staff_role !== role && r.needsBranch && !employee.branch_id) {
+      alert(`Choose a branch for this person first: the ${r.label.toLowerCase()} works on the branch they are on.`);
+      return;
+    }
+    const { error } = await supabase
+      .from('employees')
+      .update({ staff_role: employee.staff_role === role ? null : role })
       .eq('id', employee.id);
     if (error) {
       alert(`Could not save: ${error.message}`);
@@ -1215,6 +1236,7 @@ export default function EmployeeCvPage() {
               {employee.blood_group && <Badge tone="critical">Blood group {employee.blood_group}</Badge>}
               {employee.attendance_exempt && <Badge tone="neutral">Excused</Badge>}
               {employee.is_outlet_manager && <Badge tone="neutral">Outlet manager</Badge>}
+              {employee.staff_role && <Badge tone="neutral">{staffRoleLabel(employee.staff_role)}</Badge>}
             </h1>
             <p className="mt-1.5 text-[15px] font-bold text-slate-700">{[employee.designation, employee.department, branch?.name].filter(Boolean).join(' · ') || '—'}</p>
             {employee.is_outlet_manager && branches.some(b => b.id !== employee.branch_id) && (
@@ -1285,6 +1307,26 @@ export default function EmployeeCvPage() {
             >
               {employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'}
             </button>
+            {STAFF_ROLES.map(r => (
+              <button
+                key={r.id}
+                type="button"
+                aria-pressed={employee.staff_role === r.id}
+                onClick={() => handleSetStaffRole(r.id)}
+                title={
+                  r.id === 'front_desk'
+                    ? "Types in the visits, enquiries and customer feedback of the branch this person is on, and sees who of that team is in today."
+                    : r.id === 'attendant_supervisor'
+                      ? "Sees the team and tasks of the branch this person is on, and verifies or sends back the tasks staff submit for a check."
+                      : 'Types in revenue, budget and cost for every branch. Sees nothing else.'
+                }
+                className={`flex h-[42px] items-center rounded-xl border px-4 text-sm font-bold ${
+                  employee.staff_role === r.id ? 'border-accent bg-accent/10 text-accent' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {employee.staff_role === r.id ? `✓ ${r.label}` : `Make ${r.label.toLowerCase()}`}
+              </button>
+            ))}
           </div>
         </div>
         <dl className="mt-5 grid gap-x-5 gap-y-4 border-t border-slate-200 pt-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>

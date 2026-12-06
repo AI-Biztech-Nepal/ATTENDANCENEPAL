@@ -29,6 +29,7 @@ import Badge from '../components/Badge';
 import DocumentRing from '../components/DocumentRing';
 import { Choice, CollapsibleCard, DateField, Field, InfoRow, LinkText, Notice, Sheet, SubHeading, confirmAsync } from '../components/hr/HrKit';
 import HistoryCard from '../components/hr/HistoryCard';
+import { STAFF_ROLES, staffRoleLabel, type StaffRole } from '../lib/staffRole';
 import SeparationCard from '../components/hr/SeparationCard';
 import { EducationCard, ExperienceCard, TrainingCard } from '../components/hr/CvCards';
 import PerformanceCard from '../components/hr/PerformanceCard';
@@ -277,6 +278,17 @@ export default function EmployeeDetailScreen({ route }: any) {
     setManagerError('');
     if (!employee.is_outlet_manager && !employee.branch_id) return setManagerError('Choose a branch for this person first: an outlet manager manages the branch they are on.');
     const { error: changeError } = await supabase.from('employees').update({ is_outlet_manager: !employee.is_outlet_manager }).eq('id', employee.id);
+    if (changeError) return setManagerError(`Could not save: ${changeError.message}`);
+    reload(false);
+  }
+
+  // Front desk, attendant supervisor or finance: one role at a time; choosing the one they have takes it away. The first two work on the branch this person is on.
+  async function setStaffRole(role: StaffRole) {
+    if (!employee) return;
+    setManagerError('');
+    const r = STAFF_ROLES.find(x => x.id === role)!;
+    if (employee.staff_role !== role && r.needsBranch && !employee.branch_id) return setManagerError(`Choose a branch for this person first: the ${r.label.toLowerCase()} works on the branch they are on.`);
+    const { error: changeError } = await supabase.from('employees').update({ staff_role: employee.staff_role === role ? null : role }).eq('id', employee.id);
     if (changeError) return setManagerError(`Could not save: ${changeError.message}`);
     reload(false);
   }
@@ -659,9 +671,13 @@ export default function EmployeeDetailScreen({ route }: any) {
           {!!employee.blood_group && <Badge tone="critical">Blood group {employee.blood_group}</Badge>}
           {employee.attendance_exempt && <Badge tone="neutral">Excused</Badge>}
           {!!employee.is_outlet_manager && <Badge tone="neutral">Outlet manager</Badge>}
+          {!!employee.staff_role && <Badge tone="neutral">{staffRoleLabel(employee.staff_role)}</Badge>}
         </View>
         <View style={styles.actionRow}>
           <ActionButton label={employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'} onPress={toggleOutletManager} />
+          {STAFF_ROLES.map(r => (
+            <ActionButton key={r.id} label={employee.staff_role === r.id ? `✓ ${r.label}` : `Make ${r.label.toLowerCase()}`} onPress={() => setStaffRole(r.id)} />
+          ))}
         </View>
         {!!employee.is_outlet_manager && branches.some(b => b.id !== employee.branch_id) && (
           <View accessibilityLabel="Further outlets this manager looks after" style={{ marginTop: 8 }}>
