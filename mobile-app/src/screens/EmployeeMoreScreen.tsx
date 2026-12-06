@@ -1,9 +1,10 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../theme';
-import { CardIcon, PersonIcon, type IconProps } from '../components/icons';
+import { CardIcon, PersonIcon, UsersIcon, type IconProps } from '../components/icons';
+import { useOutletId } from '../lib/outlet';
 
-type Tile = { screen: 'Payroll' | 'Profile'; label: string; icon: (p: IconProps) => JSX.Element };
+type Tile = { screen: 'Payroll' | 'Profile' | 'Outlet'; label: string; icon: (p: IconProps) => JSX.Element };
 
 // The employee pages that are not one of the four bottom tabs, so the bar stays at five slots like the website's phone bar
 // (admin-web/components/EmployeeShell.tsx: More holds Payroll, Feedback and Profile; Feedback is a section of the KPIs tab here).
@@ -12,11 +13,16 @@ const TILES: Tile[] = [
   { screen: 'Profile', label: 'Profile', icon: PersonIcon },
 ];
 
+// Only an outlet manager has Outlet (their outlet's team and results; it opens above the tabs, like Leave).
+const OUTLET_TILE: Tile = { screen: 'Outlet', label: 'Outlet', icon: UsersIcon };
+
 export default function EmployeeMoreScreen({ navigation }: any) {
+  const outletId = useOutletId();
+  const tiles = outletId ? [...TILES, OUTLET_TILE] : TILES;
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: 16 }}>
       <View style={styles.grid}>
-        {TILES.map(t => {
+        {tiles.map(t => {
           const Icon = t.icon;
           return (
             <TouchableOpacity key={t.screen} accessibilityRole="button" accessibilityLabel={t.label} style={styles.tile} onPress={() => navigation.navigate(t.screen)}>

@@ -534,6 +534,24 @@ export default function EmployeeCvPage() {
     reload();
   }
 
+  // Manager of the outlet (branch) this person is on: they then see that outlet's team, results, audits and complaints (look only).
+  async function handleToggleOutletManager() {
+    if (!employee) return;
+    if (!employee.is_outlet_manager && !employee.branch_id) {
+      alert('Choose a branch for this person first: an outlet manager manages the branch they are on.');
+      return;
+    }
+    const { error } = await supabase
+      .from('employees')
+      .update({ is_outlet_manager: !employee.is_outlet_manager })
+      .eq('id', employee.id);
+    if (error) {
+      alert(`Could not save: ${error.message}`);
+      return;
+    }
+    reload();
+  }
+
   function openPhotoPicker() {
     photoInputRef.current?.click();
   }
@@ -1175,6 +1193,7 @@ export default function EmployeeCvPage() {
               {employee.employment_type && <Badge tone="neutral">{employmentTypeLabel(employee.employment_type)}</Badge>}
               {employee.blood_group && <Badge tone="critical">Blood group {employee.blood_group}</Badge>}
               {employee.attendance_exempt && <Badge tone="neutral">Excused</Badge>}
+              {employee.is_outlet_manager && <Badge tone="neutral">Outlet manager</Badge>}
             </h1>
             <p className="mt-1.5 text-[15px] font-bold text-slate-700">{[employee.designation, employee.department, branch?.name].filter(Boolean).join(' · ') || '—'}</p>
             <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px] font-semibold text-slate-600">
@@ -1213,6 +1232,16 @@ export default function EmployeeCvPage() {
               }`}
             >
               {employee.attendance_exempt ? '✓ Excused from Attendance' : 'Excuse from Attendance'}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleOutletManager}
+              title="Sees the team, results, audits and complaints of the branch this person is on. They can look and write down audits and complaints, nothing else."
+              className={`flex h-[42px] items-center rounded-xl border px-4 text-sm font-bold ${
+                employee.is_outlet_manager ? 'border-accent bg-accent/10 text-accent' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              {employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'}
             </button>
           </div>
         </div>

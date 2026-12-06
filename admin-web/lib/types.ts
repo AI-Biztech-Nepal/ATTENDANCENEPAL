@@ -52,6 +52,8 @@ export type Employee = {
   pan_no: string | null;
   ssf_no: string | null;
   attendance_exempt: boolean;
+  /** Manages the outlet (branch) they are on (20261206200000_outlet_manager.sql). Optional: the column may not exist yet. */
+  is_outlet_manager?: boolean;
   /** The company this employee belongs to — names the top folder of their stored documents. */
   company_id?: string | null;
   /** Paid-leave days this employee gets each fiscal year, set on the Leave

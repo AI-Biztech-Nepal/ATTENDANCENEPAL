@@ -7,18 +7,18 @@ import type { Employee } from '@/lib/types';
 
 // How each person's day reads at the right of their row: a dot and a word (or, for someone who came in
 // on time, the time they came in).
-const STATUS_DOT: Record<TodayStatus['kind'], string> = {
+export const STATUS_DOT: Record<TodayStatus['kind'], string> = {
   in: 'bg-good',
   late: 'bg-warning',
   leave: 'bg-info',
   absent: 'bg-critical',
   off: 'bg-slate-400',
 };
-function statusText(s: TodayStatus) {
+export function statusText(s: TodayStatus) {
   if (s.kind === 'in') return s.time ?? 'In';
   return { late: 'Late', leave: 'Leave', absent: 'Absent', off: 'Off' }[s.kind];
 }
-function statusTitle(s: TodayStatus) {
+export function statusTitle(s: TodayStatus) {
   if (s.kind === 'in') return s.time ? `Came in at ${s.time}` : 'In';
   if (s.kind === 'late') return s.time ? `Late — came in at ${s.time}` : 'Late';
   return { leave: 'On leave today', absent: 'Absent today', off: 'Week-off or holiday today' }[s.kind];

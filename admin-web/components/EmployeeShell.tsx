@@ -25,6 +25,9 @@ const TABS = [
 ];
 // Feedback: what colleagues and customers said about this person, and giving feedback to colleagues. Everyone has it.
 const FEEDBACK_TAB = { href: '/my-feedback', label: 'Feedback', icon: FeedbackTabIcon };
+// Only an outlet manager has it: their outlet's team, results, audits and complaints (pages under /outlet).
+const OUTLET_TAB = { href: '/outlet', label: 'Outlet', icon: OutletTabIcon };
+const onTab = (pathname: string, href: string) => pathname === href || (href === '/outlet' && pathname.startsWith('/outlet/'));
 
 /**
  * The employee pages' frame, mounted ONCE by app/(employee)/layout.tsx and kept
@@ -59,6 +62,7 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
   const [designation, setDesignation] = useState<string | null>(null);
   const [linked, setLinked] = useState(true);
   const [isHr, setIsHr] = useState(false);
+  const [isOutletManager, setIsOutletManager] = useState(false);
   // One fetch for both headers (phone and computer); reloaded as the person moves around the portal.
   const notifications = useMyNotifications(pathname);
 
@@ -90,6 +94,10 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
         return;
       }
       setIsHr(profile.role === 'hr');
+      // Not a manager, or a database without outlet managers yet: no Outlet page.
+      const { data: outletId } = await supabase.rpc('my_outlet_id');
+      if (!active) return;
+      setIsOutletManager(!!outletId);
       if (!profile.employee_id) {
         setLinked(false);
         setName(data.session.user.email?.split('@')[0] ?? 'Employee');
@@ -131,7 +139,7 @@ function EmployeeShellInner({ children }: { children: React.ReactNode }) {
       .join('')
       .toUpperCase() || 'E';
   const isHome = pathname === '/checkin';
-  const tabs = [...TABS.slice(0, -1), FEEDBACK_TAB, TABS[TABS.length - 1]];
+  const tabs = [...TABS.slice(0, -1), ...(isOutletManager ? [OUTLET_TAB] : []), FEEDBACK_TAB, TABS[TABS.length - 1]];
   const account = { name, designation, photoUrl, initials, isHr, onSignOut: handleSignOut };
 
   return (
@@ -266,7 +274,7 @@ function DesktopSidebar({ pathname, tabs }: { pathname: string; tabs: typeof TAB
         }`}
       >
         {tabs.map(tab => {
-          const active = pathname === tab.href;
+          const active = onTab(pathname, tab.href);
           const Icon = tab.icon;
           return (
             <Link
@@ -416,8 +424,8 @@ const SLOT = 'flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px]
 function PhoneTabBar({ pathname, tabs }: { pathname: string; tabs: typeof TABS }) {
   const [open, setOpen] = useState(false);
   const pick = (href: string) => tabs.find(t => t.href === href)!;
-  const more = PHONE_MORE.map(pick);
-  const moreActive = more.some(t => t.href === pathname);
+  const more = [...PHONE_MORE, ...(tabs.some(t => t.href === '/outlet') ? ['/outlet'] : [])].map(pick);
+  const moreActive = more.some(t => onTab(pathname, t.href));
   const home = pick('/checkin');
   const homeActive = pathname === home.href;
   const HomeIcon = home.icon;
@@ -457,7 +465,7 @@ function PhoneTabBar({ pathname, tabs }: { pathname: string; tabs: typeof TABS }
           className="sheet-in fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl lg:hidden"
         >
           {more.map(tab => {
-            const active = pathname === tab.href;
+            const active = onTab(pathname, tab.href);
             const Icon = tab.icon;
             return (
               <Link
@@ -541,6 +549,13 @@ function KpiTabIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
       <path strokeLinecap="round" strokeLinejoin="round" d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  );
+}
+function OutletTabIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={className} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M4 10 5.5 4h13L20 10M4 10v10h16V10M4 10h16M10 20v-5h4v5" />
     </svg>
   );
 }

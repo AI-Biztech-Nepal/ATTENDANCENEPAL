@@ -37,6 +37,7 @@ import MyProfileScreen from './src/screens/MyProfileScreen';
 import ApprovalsScreen from './src/screens/ApprovalsScreen';
 import MoreScreen from './src/screens/MoreScreen';
 import EmployeeMoreScreen from './src/screens/EmployeeMoreScreen';
+import OutletScreen from './src/screens/OutletScreen';
 import MyKpisScreen from './src/screens/MyKpisScreen';
 import KpisScreen from './src/screens/KpisScreen';
 import KpiPersonScreen from './src/screens/KpiPersonScreen';
@@ -83,6 +84,7 @@ export type EmployeeStackParamList = {
   EmployeeTabs: undefined;
   Leave: undefined;
   FixPunch: undefined;
+  Outlet: undefined;
 };
 const EmployeeStack = createNativeStackNavigator<EmployeeStackParamList>();
 
@@ -432,6 +434,7 @@ function AppInner() {
               <EmployeeStack.Screen name="EmployeeTabs" component={EmployeeTabNavigator} options={{ headerShown: false }} />
               <EmployeeStack.Screen name="Leave" component={LeaveRequestScreen} options={{ title: 'Leave Requests' }} />
               <EmployeeStack.Screen name="FixPunch" component={FixPunchScreen} options={{ title: 'Fix a Missed Punch' }} />
+              <EmployeeStack.Screen name="Outlet" component={OutletScreen} options={{ title: 'Outlet' }} />
             </EmployeeStack.Navigator>
           )}
         </NavigationContainer>

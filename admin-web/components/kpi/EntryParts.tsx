@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useCalendarSystem } from '@/lib/calendarSystem';
@@ -10,6 +10,7 @@ import { useKpiMonths } from '@/lib/useKpiMonths';
 import type { Employee } from '@/lib/types';
 import type { FormId, FormSetup } from '@/lib/kpiForms';
 import { useFormSetup } from '@/lib/useFormSetup';
+import { loadOutletBranches } from '@/lib/outlet';
 import MonthStepper from '@/components/kpi/MonthStepper';
 
 // The pieces the KPI data entry pages share (app/(admin)/kpi-data/...): a form with its errors under each box on one
@@ -19,27 +20,34 @@ export const ENTRY_PAGE_SIZE = 10;
 export const ENTRY_BOX = 'h-11 w-full min-w-0 rounded-lg border bg-white px-3 text-sm font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
 export const ENTRY_TH = 'px-3 py-3 text-xs font-extrabold uppercase tracking-wider text-slate-600 first:pl-5';
 
-/** Everyone in the company and its branches (`outlets`), for the pickers. */
+/** Who is typing on the entry pages: Admin / HR (everyone, every branch, back to KPI data), or an outlet manager, who writes down their
+ * own outlet's audits and complaints (their team, their branch, back to Outlet; no checklist editing). */
+const EntryScope = createContext({ outlet: false });
+export const EntryScopeProvider = EntryScope.Provider;
+export const useEntryScope = () => useContext(EntryScope);
+
+/** Everyone in the company and its branches (`outlets`), for the pickers; for an outlet manager the team and the outlet. */
 export function useStaffAndOutlets() {
+  const { outlet } = useEntryScope();
   const [people, setPeople] = useState<Employee[]>([]);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
-    Promise.all([
-      supabase.from('employees').select('id, name, department, gender, status').order('name'),
-      supabase.from('branches').select('id, name').order('name'),
-    ]).then(([staff, branches]) => {
+    (async () => {
+      const staff = outlet ? await supabase.rpc('outlet_team') : await supabase.from('employees').select('id, name, department, gender, status').order('name');
+      const branches = outlet ? await loadOutletBranches() : (await supabase.from('branches').select('id, name').order('name')).data;
       if (staff.error) setError(`Could not load the employees: ${staff.error.message}`);
       setPeople((staff.data ?? []) as Employee[]);
-      setOutlets(branches.data ?? []);
-    });
-  }, []);
+      setOutlets(branches ?? []);
+    })();
+  }, [outlet]);
   return { people, outlets, error };
 }
 
 /** Shows a form's page only to a company that switched the form on, and hands the page that company's setup. */
 export function FormGate({ form, children }: { form: FormId; children: (setup: FormSetup) => React.ReactNode }) {
   const { loading, setup, error } = useFormSetup();
+  const { outlet } = useEntryScope();
   if (loading) return <p className="m-0 text-sm text-slate-600">Loading…</p>;
   if (error) {
     return (
@@ -54,8 +62,8 @@ export function FormGate({ form, children }: { form: FormId; children: (setup: F
         <p role="alert" className="m-0 text-sm font-semibold text-ink">
           This form is not switched on.
         </p>
-        <Link href="/kpi-data" className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
-          ‹ KPI data
+        <Link href={outlet ? '/outlet' : '/kpi-data'} className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
+          ‹ {outlet ? 'Outlet' : 'KPI data'}
         </Link>
       </div>
     );
@@ -65,10 +73,11 @@ export function FormGate({ form, children }: { form: FormId; children: (setup: F
 
 /** The way back to the list of data types, and the month whose entries are listed. */
 export function EntryHeader({ label, subtitle, onStep }: { label: string; subtitle: string; onStep: (direction: 1 | -1) => void }) {
+  const { outlet } = useEntryScope();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <Link href="/kpi-data" className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
-        ‹ KPI data
+      <Link href={outlet ? '/outlet' : '/kpi-data'} className="inline-flex min-h-[44px] items-center text-sm font-extrabold text-teal-700 hover:text-teal-800">
+        ‹ {outlet ? 'Outlet' : 'KPI data'}
       </Link>
       <MonthStepper label={label} subtitle={subtitle} onPrevious={() => onStep(-1)} onNext={() => onStep(1)} />
     </div>

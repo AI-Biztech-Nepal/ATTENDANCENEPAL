@@ -112,8 +112,8 @@ type Loaded = Omit<Inputs, 'employees' | 'today'>;
 
 /** Today's numbers for the whole team, each person's status, and the next holiday. `employees` is whoever
  * the page already loaded (the active staff); everything else is read here, once. `summary` is null
- * (and `statusOf` returns null) until it arrives. */
-export function useTeamToday(employees: Employee[]): {
+ * (and `statusOf` returns null) until it arrives. `viaOutlet`: an outlet manager reads approved leave as ids only, through outlet_on_leave(). */
+export function useTeamToday(employees: Employee[], viaOutlet = false): {
   summary: TeamToday | null;
   nextHoliday: NextHoliday | null;
   statusOf: (employeeId: string) => TodayStatus | null;
@@ -130,7 +130,9 @@ export function useTeamToday(employees: Employee[]): {
       fetchAll<AttendanceLog>((a, b) =>
         supabase.from('attendance_logs').select(ATTENDANCE_LOG_COLUMNS).gte('punch_time', since).order('punch_time', { ascending: false }).range(a, b)
       ),
-      supabase.from('leave_requests').select('employee_id').eq('status', 'approved').lte('start_date', today).gte('end_date', today),
+      viaOutlet
+        ? supabase.rpc('outlet_on_leave', { p_day: today })
+        : supabase.from('leave_requests').select('employee_id').eq('status', 'approved').lte('start_date', today).gte('end_date', today),
       supabase.from('employee_daily_shifts').select('employee_id, shift_id').eq('work_date', today),
       supabase.from('employee_weekly_pattern').select('employee_id, weekday, shift_id'),
       supabase.from('company_holidays').select('*').gte('holiday_date', today).order('holiday_date', { ascending: true }).limit(60),
@@ -150,7 +152,7 @@ export function useTeamToday(employees: Employee[]): {
     return () => {
       live = false;
     };
-  }, [today]);
+  }, [today, viaOutlet]);
 
   const computed = useMemo(() => (data ? computeTeamToday({ ...data, employees, today }) : null), [data, employees, today]);
   const nextHoliday = useMemo(() => (data ? nextHolidayFrom(data.holidays, today) : null), [data, today]);

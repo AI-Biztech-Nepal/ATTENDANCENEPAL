@@ -14,8 +14,9 @@ import {
   AUDITS_MIGRATION, AUDIT_COLUMNS, CHECKLIST_COLUMNS, ITEM_MAX, MAX_ITEMS, NAME_MAX, auditDraft, auditProblem, auditRow, checklistDraft, earnedProblem, emptyAudit, readChecklist,
   type AuditDraft, type AuditProblem, type AuditRow, type Checklist, type ChecklistDraft,
 } from '@/lib/auditLog';
+import { useMyEmployeeId } from '@/lib/useMyKpi';
 import DatePicker from '@/components/DatePicker';
-import { DuplicateNote, ENTRY_BOX, ENTRY_PAGE_SIZE, ENTRY_TH, EditButton, EnteredBy, EntryHeader, Field, FormButtons, FormGate, FormMessages, ListFooter, useStaffAndOutlets } from '@/components/kpi/EntryParts';
+import { DuplicateNote, ENTRY_BOX, ENTRY_PAGE_SIZE, ENTRY_TH, EditButton, EnteredBy, EntryHeader, Field, FormButtons, FormGate, FormMessages, ListFooter, useEntryScope, useStaffAndOutlets } from '@/components/kpi/EntryParts';
 
 const CARD = 'flex min-w-0 flex-col gap-3.5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm';
 const OUTLINE_BUTTON = 'min-h-[44px] rounded-[10px] border border-teal-700 bg-white px-[18px] text-sm font-extrabold text-teal-700 hover:bg-teal-50';
@@ -38,6 +39,9 @@ function Checklists({ setup }: { setup: FormSetup }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
   const { people, outlets, error: setupError } = useStaffAndOutlets();
+  // An outlet manager writes checks down; the checklists themselves stay the Admin's.
+  const { outlet: asManager } = useEntryScope();
+  const me = useMyEmployeeId();
 
   // Null until read.
   const [checklists, setChecklists] = useState<Checklist[] | null>(null);
@@ -226,9 +230,11 @@ function Checklists({ setup }: { setup: FormSetup }) {
               </button>
             );
           })}
-          <button type="button" aria-pressed={writing === 'new'} onClick={() => write('new')} className={writing === 'new' ? tab(true) : '-mb-px min-h-[48px] border-b-[3px] border-transparent px-0.5 text-sm font-extrabold text-teal-700 hover:text-teal-800'}>
-            + New checklist
-          </button>
+          {!asManager && (
+            <button type="button" aria-pressed={writing === 'new'} onClick={() => write('new')} className={writing === 'new' ? tab(true) : '-mb-px min-h-[48px] border-b-[3px] border-transparent px-0.5 text-sm font-extrabold text-teal-700 hover:text-teal-800'}>
+              + New checklist
+            </button>
+          )}
         </div>
       )}
 
@@ -255,9 +261,11 @@ function Checklists({ setup }: { setup: FormSetup }) {
       ) : !current ? (
         <div className={`${CARD} items-start`}>
           <h2 className="m-0 text-lg font-extrabold text-ink">No checklists yet</h2>
+          {asManager ? (<p className="m-0 text-sm text-slate-600">Your Admin sets the checklists up.</p>) : (
           <button type="button" disabled={!!checklistError} onClick={() => write('new')} className={`${OUTLINE_BUTTON} disabled:opacity-60`}>
             Create a checklist
           </button>
+          )}
         </div>
       ) : (
         <div className="flex flex-wrap items-start gap-5">
@@ -266,7 +274,7 @@ function Checklists({ setup }: { setup: FormSetup }) {
               <h2 id="check-form" className="m-0 text-lg font-extrabold text-ink">
                 {editing ? `Edit ${current.name}` : current.name}
               </h2>
-              {!editing && (
+              {!editing && !asManager && (
                 <button type="button" onClick={() => write('edit')} className={OUTLINE_BUTTON}>
                   Edit checklist
                 </button>
@@ -296,7 +304,8 @@ function Checklists({ setup }: { setup: FormSetup }) {
                 <select ref={personRef} value={draft.person} onChange={e => change('person', e.target.value)} aria-invalid={!!error('person')} className={`${box(!!error('person'))} pr-9`}>
                   <option value="">Choose…</option>
                   {people
-                    .filter(p => p.status === 'active' || p.id === draft.person)
+                    // A manager does not write down a check about themselves.
+                    .filter(p => (p.status === 'active' || p.id === draft.person) && !(asManager && p.id === me))
                     .map(p => (
                       <option key={p.id} value={p.id}>
                         {p.name}
