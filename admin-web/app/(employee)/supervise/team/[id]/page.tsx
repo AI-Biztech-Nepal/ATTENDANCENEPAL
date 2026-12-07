@@ -12,13 +12,14 @@ import Avatar from '@/components/Avatar';
 import MonthStepper from '@/components/kpi/MonthStepper';
 import PersonTasks from '@/components/outlet/PersonTasks';
 import StaffFrame from '@/components/staff/StaffFrame';
-import { SUPERVISE_TABS } from '@/components/supervise/superviseTabs';
+import { useSuperviseTabs } from '@/components/supervise/superviseTabs';
 
 // One person at the outlet, for their attendant supervisor: their tasks for the month. Look only.
 export default function SupervisePersonPage() {
   usePageTitle('Supervisor');
   const { id } = useParams<{ id: string }>();
   const { system } = useCalendarSystem();
+  const tabs = useSuperviseTabs();
   const { team, loaded } = useOutletTeam();
   const person = team.find(p => p.id === id);
   const [anchor, setAnchor] = useState(() => todayAnchor());
@@ -26,7 +27,7 @@ export default function SupervisePersonPage() {
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
   return (
-    <StaffFrame role="attendant_supervisor" tabs={SUPERVISE_TABS}>
+    <StaffFrame role="attendant_supervisor" tabs={tabs}>
       {loaded && !person ? (
         <p role="alert" className="m-0 rounded-xl border border-slate-200 bg-white px-5 py-6 text-sm font-semibold text-slate-700 shadow-sm">
           This person is not at your outlet.

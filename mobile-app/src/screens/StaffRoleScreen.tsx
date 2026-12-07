@@ -13,11 +13,14 @@ import SessionsEntry from '../components/kpi/SessionsEntry';
 import EnquiriesEntry from '../components/kpi/EnquiriesEntry';
 import FeedbackEntry from '../components/kpi/FeedbackEntry';
 import RevenueEntry from '../components/kpi/RevenueEntry';
+import TurnaroundEntry from '../components/kpi/TurnaroundEntry';
+import StockEntry from '../components/kpi/StockEntry';
+import SafetyEntry from '../components/kpi/SafetyEntry';
 import SignOffList from '../components/staff/SignOffList';
 import { PersonTasks, Team } from './OutletScreen';
 
 type DeskSection = 'team' | 'sessions' | 'enquiries' | 'feedback';
-type SuperviseSection = 'signoff' | 'team';
+type SuperviseSection = 'signoff' | 'team' | 'turnaround' | 'stock' | 'safety';
 
 /**
  * The page of a person Admin or HR gave a role: the front desk (their outlet's team today, and the visits, enquiries and customer feedback to type in), the
@@ -66,22 +69,33 @@ function Desk() {
 }
 
 function Supervisor() {
+  const { setup } = useFormSetup();
   const [section, setSection] = useState<SuperviseSection>('signoff');
   const [personId, setPersonId] = useState<string | null>(null);
+  // Sign-off and Team, then the turnaround, stock and safety logs the company switched on, under its own names for them.
+  const options: { id: SuperviseSection; label: string }[] = [
+    { id: 'signoff', label: 'Sign-off' },
+    { id: 'team', label: 'Team' },
+    ...(setup?.forms.turnaround.on ? [{ id: 'turnaround' as const, label: setup.forms.turnaround.name }] : []),
+    ...(setup?.forms.stock.on ? [{ id: 'stock' as const, label: setup.forms.stock.name }] : []),
+    ...(setup?.forms.safety.on ? [{ id: 'safety' as const, label: setup.forms.safety.name }] : []),
+  ];
   return (
     <>
-      {!personId && (
-        <Segmented
-          label="Supervisor sections"
-          value={section}
-          options={[
-            { id: 'signoff', label: 'Sign-off' },
-            { id: 'team', label: 'Team' },
-          ]}
-          onChange={setSection}
-        />
+      {!personId && <Segmented label="Supervisor sections" value={section} options={options} onChange={setSection} />}
+      {personId ? (
+        <Person id={personId} onBack={() => setPersonId(null)} />
+      ) : section === 'team' ? (
+        <Team onOpen={setPersonId} />
+      ) : section === 'turnaround' ? (
+        <TurnaroundEntry outlet />
+      ) : section === 'stock' ? (
+        <StockEntry outlet />
+      ) : section === 'safety' ? (
+        <SafetyEntry outlet />
+      ) : (
+        <SignOffList />
       )}
-      {personId ? <Person id={personId} onBack={() => setPersonId(null)} /> : section === 'team' ? <Team onOpen={setPersonId} /> : <SignOffList />}
     </>
   );
 }
