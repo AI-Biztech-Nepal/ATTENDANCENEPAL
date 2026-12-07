@@ -24,6 +24,7 @@ import {
 } from '@/lib/leaveBalance';
 import type { Employee, LeaveRequest } from '@/lib/types';
 import { useSessionState } from '@/lib/useSessionState';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 
 const ENTRY_LABEL: Record<LeaveEntry['kind'], string> = {
   earned: 'Worked on Week Off',
@@ -46,6 +47,11 @@ export default function LeavePage() {
   const [filter, setFilter] = useState<'All' | 'pending' | 'approved' | 'rejected'>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An HR's own staff record: they cannot decide its leave or change its yearly leave (20261207160000_own_leave_roster.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   // Yearly paid-leave balance (lib/leaveBalance.ts). There is no company-wide
   // default: each employee has only the leave an admin enters for them.
@@ -230,18 +236,20 @@ export default function LeavePage() {
         ) : (
           <span className="min-w-[4.5rem] text-sm text-slate-400">Not set</span>
         )}
-        <button
-          onClick={() => startEdit(emp)}
-          disabled={editingId !== null}
-          title={`Change ${emp.name}'s yearly leave`}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
-          {emp.annual_leave_days != null ? 'Edit' : 'Set'}
-        </button>
+        {emp.id !== ownId && (
+          <button
+            onClick={() => startEdit(emp)}
+            disabled={editingId !== null}
+            title={`Change ${emp.name}'s yearly leave`}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+            </svg>
+            {emp.annual_leave_days != null ? 'Edit' : 'Set'}
+          </button>
+        )}
         {savedId === emp.id && <span className="text-xs font-semibold text-good-text">Saved ✓</span>}
       </span>
     );
@@ -326,7 +334,8 @@ export default function LeavePage() {
                     <div className="mt-1 text-xs text-slate-500">Leave balance: {balanceCell(r.employee_id)}</div>
                   )}
                   {r.reason && <div className="mt-1 text-xs text-slate-500">{r.reason}</div>}
-                  {r.status === 'pending' && (
+                  {r.status === 'pending' && r.employee_id === ownId && <div className="mt-3 text-xs font-medium text-slate-500">Someone else has to decide this</div>}
+                  {r.status === 'pending' && r.employee_id !== ownId && (
                     <div className="mt-3 flex gap-2">
                       <button
                         disabled={busyId === r.id}
@@ -383,7 +392,9 @@ export default function LeavePage() {
                         </Badge>
                       </td>
                       <td className="px-5 py-3">
-                        {r.status === 'pending' ? (
+                        {r.status === 'pending' && r.employee_id === ownId ? (
+                          <span className="block min-w-[140px] text-xs text-slate-500">Someone else has to decide this</span>
+                        ) : r.status === 'pending' ? (
                           <div className="flex gap-2">
                             <button
                               disabled={busyId === r.id}

@@ -9,6 +9,7 @@ import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalTodayIso } from '../lib/shift';
 import { fetchMyCompanyWeekOffConfig } from '../lib/weekOff';
 import { usePendingApprovals } from '../lib/PendingApprovals';
+import { fetchHrOwnEmployeeId } from '../lib/reviewAttendance';
 import {
   NO_LEAVE_POLICY,
   fetchLeavePolicy,
@@ -50,6 +51,11 @@ export default function LeaveApprovalScreen({ embedded = false }: { embedded?: b
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('pending');
   const [busyId, setBusyId] = useState<string | null>(null);
+  // An HR's own staff record: they cannot decide its leave or change its yearly leave (20261207160000_own_leave_roster.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   const [companyId, setCompanyId] = useState<string | null>(null);
   const [policy, setPolicy] = useState<LeavePolicy>(NO_LEAVE_POLICY);
@@ -227,7 +233,8 @@ export default function LeaveApprovalScreen({ embedded = false }: { embedded?: b
                   <Text style={styles.reason}>Leave balance: {balanceText(r.employee_id)}</Text>
                 )}
                 {r.reason ? <Text style={styles.reason}>{r.reason}</Text> : null}
-                {r.status === 'pending' && (
+                {r.status === 'pending' && r.employee_id === ownId && <Text style={styles.reason}>Someone else has to decide this</Text>}
+                {r.status === 'pending' && r.employee_id !== ownId && (
                   <View style={styles.actions}>
                     <TouchableOpacity disabled={busyId === r.id} style={styles.rejectBtn} onPress={() => review(r.id, 'rejected')}>
                       <Text style={styles.rejectText}>Reject</Text>
@@ -326,9 +333,11 @@ export default function LeaveApprovalScreen({ embedded = false }: { embedded?: b
                       ) : (
                         <Text style={styles.dim}>Not set</Text>
                       )}
-                      <TouchableOpacity style={styles.editBtn} onPress={() => startEdit(emp)} disabled={editingId !== null}>
-                        <Text style={styles.editText}>{emp.annual_leave_days != null ? 'Edit' : 'Set'}</Text>
-                      </TouchableOpacity>
+                      {emp.id !== ownId && (
+                        <TouchableOpacity style={styles.editBtn} onPress={() => startEdit(emp)} disabled={editingId !== null}>
+                          <Text style={styles.editText}>{emp.annual_leave_days != null ? 'Edit' : 'Set'}</Text>
+                        </TouchableOpacity>
+                      )}
                       {savedId === emp.id && <Text style={styles.saved}>Saved ✓</Text>}
                     </View>
                   )}

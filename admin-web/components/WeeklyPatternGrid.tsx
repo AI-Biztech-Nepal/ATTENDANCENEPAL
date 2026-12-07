@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import Avatar from '@/components/Avatar';
 import HorizontalScrollButtons from '@/components/HorizontalScrollButtons';
 import { useConfirm } from '@/components/ConfirmDialog';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import type { Employee, Shift } from '@/lib/types';
 
 const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -41,6 +42,11 @@ export default function WeeklyPatternGrid() {
   const [copiedEmployeeId, setCopiedEmployeeId] = useState<string | null>(null);
   const [pastingEmployeeId, setPastingEmployeeId] = useState<string | null>(null);
   const [pasteError, setPasteError] = useState<string | null>(null);
+  // An HR's own staff record: its row is read-only, they cannot change their own roster (20261207160000_own_leave_roster.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   const templateShifts = useMemo(() => shifts.filter(s => s.employee_id === null), [shifts]);
   const shiftById = useMemo(() => new Map(templateShifts.map(s => [s.id, s])), [templateShifts]);
@@ -252,8 +258,9 @@ export default function WeeklyPatternGrid() {
                             <select
                               value={value}
                               onChange={e => setCell(emp.id, wd, e.target.value)}
-                              title={shiftById.get(value)?.name}
-                              className={`w-full rounded-md border px-1 py-1 text-xs shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-accent/30 ${cellTone(
+                              disabled={emp.id === ownId}
+                              title={emp.id === ownId ? 'You cannot change your own roster. Someone else has to.' : shiftById.get(value)?.name}
+                              className={`w-full rounded-md border px-1 py-1 text-xs shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50 ${cellTone(
                                 value,
                                 dirty
                               )}`}
@@ -283,7 +290,7 @@ export default function WeeklyPatternGrid() {
                           <button
                             type="button"
                             onClick={() => pasteToEmployee(emp.id)}
-                            disabled={pastingEmployeeId === emp.id}
+                            disabled={pastingEmployeeId === emp.id || emp.id === ownId}
                             title={`Paste ${employees.find(e => e.id === copiedEmployeeId)?.name ?? "the copied employee"}'s pattern onto ${emp.name} — saves immediately`}
                             className="shrink-0 whitespace-nowrap rounded-md border border-accent/40 bg-accent/5 px-1.5 py-1 text-[10px] font-semibold text-accent hover:bg-accent/10 disabled:cursor-not-allowed disabled:opacity-50"
                           >

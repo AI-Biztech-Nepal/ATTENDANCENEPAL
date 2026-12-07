@@ -8,6 +8,7 @@ import { buildMonth, monthDateRange, stepAnchor, todayAnchor, type CalendarAncho
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { holidayDatesByGender } from '@/lib/weekOff';
 import { fetchAll } from '@/lib/leaveBalance';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import type { CompanyHoliday, Employee, Shift } from '@/lib/types';
 
 const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -53,6 +54,11 @@ export default function MonthlyRosterGrid() {
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [copyDone, setCopyDone] = useState(false);
+  // An HR's own staff record: its row is read-only, they cannot change their own roster (20261207160000_own_leave_roster.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
   const month = useMemo(() => buildMonth(system, anchor), [system, anchor]);
   const monthCells = useMemo(() => month.weeks.flat().filter(c => c.inMonth), [month]);
   const dates = useMemo(() => monthCells.map(c => c.adKey), [monthCells]);
@@ -73,9 +79,9 @@ export default function MonthlyRosterGrid() {
   // the Weekly Pattern needs no copying, since the target month already
   // inherits the same pattern on its own.
   const copyCandidateCount = useMemo(
-    () => employees.filter(emp => dates.some(date => explicitValue(emp.id, date) !== UNSET)).length,
+    () => employees.filter(emp => emp.id !== ownId && dates.some(date => explicitValue(emp.id, date) !== UNSET)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [employees, dates, rosterRows, pending]
+    [employees, dates, rosterRows, pending, ownId]
   );
 
   function reload() {
@@ -224,6 +230,7 @@ export default function MonthlyRosterGrid() {
     const targetCells = buildMonth(system, copyTargetAnchor).weeks.flat().filter(c => c.inMonth);
     const upserts: { employee_id: string; work_date: string; shift_id: string | null }[] = [];
     for (const emp of employees) {
+      if (emp.id === ownId) continue;
       dates.forEach((date, i) => {
         const targetCell = targetCells[i];
         if (!targetCell) return;
@@ -440,8 +447,8 @@ export default function MonthlyRosterGrid() {
                             <select
                               value=""
                               onChange={e => fillMonth(emp.id, e.target.value)}
-                              disabled={saving}
-                              title="Set one shift for every working day this month (days off stay days off)"
+                              disabled={saving || emp.id === ownId}
+                              title={emp.id === ownId ? 'You cannot change your own roster. Someone else has to.' : 'Set one shift for every working day this month (days off stay days off)'}
                               className="mt-0.5 w-32 rounded-md border border-accent/30 bg-white px-1 py-0.5 text-[11px] font-medium text-accent shadow-sm focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-50"
                             >
                               <option value="" disabled>
@@ -483,7 +490,8 @@ export default function MonthlyRosterGrid() {
                             <select
                               value={value}
                               onChange={e => setCell(emp.id, date, e.target.value)}
-                              title={title}
+                              disabled={emp.id === ownId}
+                              title={emp.id === ownId ? 'You cannot change your own roster. Someone else has to.' : title}
                               className={`w-24 rounded-md border px-1 py-1 text-[11px] shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-50 ${cellTone(
                                 value,
                                 dirty,

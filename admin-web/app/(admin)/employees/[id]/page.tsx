@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import { usePageTitle } from '@/lib/pageTitle';
 import { useCompanyName } from '@/lib/companyName';
 import Badge from '@/components/Badge';
@@ -256,6 +257,11 @@ export default function EmployeeCvPage() {
   // Which section's pop-up is open (null = none), and an error to show inside it.
   const [editingSection, setEditingSection] = useState<SectionId | null>(null);
   const [dialogError, setDialogError] = useState('');
+  // An HR's own staff record: they cannot excuse themselves from attendance (20261207160000_own_leave_roster.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
   const [coreForm, setCoreForm] = useState<CoreForm>(EMPTY_CORE_FORM);
   const [savingCore, setSavingCore] = useState(false);
   // "Same as permanent address" is ticked.
@@ -1287,16 +1293,18 @@ export default function EmployeeCvPage() {
             >
               {generatingPdf ? 'Generating…' : '⬇ CV PDF'}
             </button>
-            <button
-              type="button"
-              onClick={handleToggleExempt}
-              title="Never flag this employee Late or Absent, even without a punch — for staff who are in charge and aren't required to clock in/out"
-              className={`flex h-[42px] items-center rounded-xl border px-4 text-sm font-bold ${
-                employee.attendance_exempt ? 'border-accent bg-accent/10 text-accent' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {employee.attendance_exempt ? '✓ Excused from Attendance' : 'Excuse from Attendance'}
-            </button>
+            {employee.id !== ownId && (
+              <button
+                type="button"
+                onClick={handleToggleExempt}
+                title="Never flag this employee Late or Absent, even without a punch — for staff who are in charge and aren't required to clock in/out"
+                className={`flex h-[42px] items-center rounded-xl border px-4 text-sm font-bold ${
+                  employee.attendance_exempt ? 'border-accent bg-accent/10 text-accent' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {employee.attendance_exempt ? '✓ Excused from Attendance' : 'Excuse from Attendance'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleToggleOutletManager}
