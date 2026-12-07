@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { supabase } from '../../lib/supabase';
 import { buildMonth, formatAdDate, monthDateRange, stepAnchor, todayAnchor } from '../../lib/calendar';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
@@ -9,16 +9,17 @@ import { isMissingTable, loadProblem } from '../../lib/kpiLoad';
 import { inSentence, type FormSetup } from '../../lib/kpiForms';
 import {
   FIGURES, REVENUE_COLUMNS, REVENUE_MIGRATION, figuresChanged, figuresOf, figuresProblem, figuresRow, revenueLines,
-  type Figure, type Figures, type RevenueRow,
+  type Figure, type Figures, type RevenueLine, type RevenueRow,
 } from '../../lib/revenueLog';
 import { colors } from '../../theme';
 import { Button, Message, MonthStepper, SLATE } from './KpiUi';
 import { Field } from './FormParts';
+import { confirmAsync } from '../hr/HrKit';
 import { EntryCard, ErrorLine, FormGate, FormMessages, LockedNote, entryStyles as e } from './EntryKit';
 
 // The month's revenue, budget and cost, one card for each branch (or one for the whole company), saved together, the same as
 // admin-web/app/(admin)/kpi-data/revenue. A month is the Nepali or English month on screen; days the other calendar's month already covers cannot be entered twice.
-// Removing an entry is on the website only.
+// Each saved entry has a Remove button (asks first), as on the website.
 export default function RevenueEntry({ outlet }: { outlet: boolean }) {
   return <FormGate form="revenue">{setup => <Revenue setup={setup} outlet={outlet} />}</FormGate>;
 }
@@ -144,6 +145,30 @@ function Revenue({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
     setReloadKey(k => k + 1);
   }
 
+  // Asks first, then deletes the entry the way the website does and drops it from the list at once.
+  async function remove(line: RevenueLine, row: RevenueRow) {
+    const period = `${formatAdDate(row.period_start, system)} to ${formatAdDate(row.period_end, system)}`;
+    if (!(await confirmAsync('Remove these figures?', `The figures of ${line.name} for ${period} will be removed.`, 'Remove', true))) return;
+    setNotice('');
+    setFormError('');
+    const { data, error } = await supabase.from('kpi_revenue').delete().eq('id', row.id).select('id');
+    if (error || !data?.length) {
+      setFormError(error ? `Could not remove: ${error.message}` : 'Nothing was removed: you may not have permission.');
+      return;
+    }
+    setList(l => (l?.key === listKey ? { ...l, rows: l.rows.filter(r => r.id !== row.id) } : l));
+    // Changes typed over the removed entry go with it.
+    if (line.saved) setDrafts(d => Object.fromEntries(Object.entries(d).filter(([branch]) => branch !== line.branch)));
+    setNotice(`Removed the figures of ${line.name}.`);
+    setReloadKey(k => k + 1);
+  }
+
+  const removeLink = (line: RevenueLine, row: RevenueRow) => (
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove the figures of ${line.name} from ${formatAdDate(row.period_start, system)}`} onPress={() => remove(line, row)} style={s.remove}>
+      <Text style={s.removeText}>Remove</Text>
+    </TouchableOpacity>
+  );
+
   return (
     <>
       <MonthStepper label={label} subtitle={otherSpan} onPrevious={() => setAnchor(a => stepAnchor(system, a, -1))} onNext={() => setAnchor(a => stepAnchor(system, a, 1))} />
@@ -160,9 +185,12 @@ function Revenue({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
               <>
                 <Text style={s.covered}>Figures already cover these days, so nothing can be typed for them here:</Text>
                 {line.overlapping.map(r => (
-                  <Text key={r.id} style={e.sub}>
-                    {formatAdDate(r.period_start, system)} to {formatAdDate(r.period_end, system)}: revenue {money(r.revenue)} · budget {money(r.budget)} · cost {money(r.cost)}
-                  </Text>
+                  <View key={r.id}>
+                    <Text style={e.sub}>
+                      {formatAdDate(r.period_start, system)} to {formatAdDate(r.period_end, system)}: revenue {money(r.revenue)} · budget {money(r.budget)} · cost {money(r.cost)}
+                    </Text>
+                    {removeLink(line, r)}
+                  </View>
                 ))}
               </>
             ) : (
@@ -180,7 +208,14 @@ function Revenue({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
                     <ErrorLine text={problem?.field === f.field ? problem.message : ''} />
                   </View>
                 ))}
-                {line.saved ? <Text style={e.sub}>Entered by {line.saved.entered_by_name ?? '—'}</Text> : <Text style={e.sub}>Nothing saved yet.</Text>}
+                {line.saved ? (
+                  <View>
+                    <Text style={e.sub}>Entered by {line.saved.entered_by_name ?? '—'}</Text>
+                    {removeLink(line, line.saved)}
+                  </View>
+                ) : (
+                  <Text style={e.sub}>Nothing saved yet.</Text>
+                )}
               </>
             )}
           </EntryCard>
@@ -195,4 +230,6 @@ function Revenue({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
 
 const s = StyleSheet.create({
   covered: { fontSize: 13, fontWeight: '700', color: colors.warningText },
+  remove: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  removeText: { fontSize: 13, fontWeight: '800', color: colors.criticalText },
 });
