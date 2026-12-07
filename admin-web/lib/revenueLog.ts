@@ -55,6 +55,18 @@ export const figuresRow = (d: Figures) => ({
   cost: d.cost.trim() ? read(d.cost) : null,
 });
 
+/**
+ * What a line's saved figures say, worked out as the KPI cards do (one decimal): revenue as a % of budget, cost as a % of revenue. Null
+ * when what it is divided by is missing or 0.
+ * shortcut: rounds in the browser, the cards round in the database; a figure exactly on a half of a tenth could differ by 0.1.
+ */
+export function revenueShares(r: RevenueRow | null): { vsBudget: number | null; costShare: number | null } {
+  const num = (v: number | string | null | undefined) => (v == null ? null : Number(v));
+  const revenue = num(r?.revenue), budget = num(r?.budget), cost = num(r?.cost);
+  const share = (part: number | null, whole: number | null) => (part != null && whole != null && whole > 0 ? Math.round((1000 * part) / whole) / 10 : null);
+  return { vsBudget: share(revenue, budget), costShare: share(cost, revenue) };
+}
+
 /** Whether what is typed differs from what is saved ("1,500" and 1500.00 are the same figure). */
 export function figuresChanged(d: Figures, saved: RevenueRow | null): boolean {
   const was = figuresOf(saved);

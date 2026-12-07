@@ -11,7 +11,7 @@ import { otherCalendarSpan, parseMonthParam } from '@/lib/kpi';
 import { isMissingTable, loadProblem } from '@/lib/kpiLoad';
 import { inSentence, type FormSetup } from '@/lib/kpiForms';
 import {
-  FIGURES, REVENUE_COLUMNS, REVENUE_MIGRATION, figuresChanged, figuresOf, figuresProblem, figuresRow, revenueLines,
+  FIGURES, REVENUE_COLUMNS, REVENUE_MIGRATION, figuresChanged, figuresOf, figuresProblem, figuresRow, revenueLines, revenueShares,
   type Figure, type Figures, type RevenueLine, type RevenueRow,
 } from '@/lib/revenueLog';
 import { useConfirm } from '@/components/ConfirmDialog';
@@ -29,6 +29,7 @@ export default function RevenuePage() {
 }
 
 const money = (value: number | string | null) => (value == null ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 }));
+const percent = (value: number | null) => (value == null ? '—' : `${value}%`);
 
 function Revenue({ setup }: { setup: FormSetup }) {
   const title = setup.forms.revenue.name;
@@ -210,10 +211,10 @@ function Revenue({ setup }: { setup: FormSetup }) {
 
       <form noValidate onSubmit={save} aria-label={`Figures for ${label}`} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] border-collapse text-left">
+          <table className="w-full min-w-[1040px] border-collapse text-left">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50">
-                {[branches?.length === 0 ? 'Figures for' : 'Branch', ...FIGURES.map(f => f.title), 'Entered by', 'Status'].map(h => (
+                {[branches?.length === 0 ? 'Figures for' : 'Branch', ...FIGURES.map(f => f.title), 'Revenue against budget', 'Cost share of revenue', 'Entered by', 'Status'].map(h => (
                   <th key={h} scope="col" className={ENTRY_TH}>
                     {h}
                   </th>
@@ -223,7 +224,7 @@ function Revenue({ setup }: { setup: FormSetup }) {
             <tbody>
               {!lines || lines.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-sm text-slate-600">
+                  <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-600">
                     {loadError ? 'Could not be read.' : 'Loading…'}
                   </td>
                 </tr>
@@ -235,6 +236,8 @@ function Revenue({ setup }: { setup: FormSetup }) {
                   // Before the month begins the budget is all there can be.
                   const complete = !!line.saved && (notBegun || FIGURES.every(f => line.saved![f.field] != null));
                   const entry = line.saved ?? line.overlapping[0];
+                  // The saved figures, as the KPI cards read them: what is typed shows once it is saved.
+                  const shares = revenueShares(line.saved);
                   return (
                     <tr key={line.branch} className="border-b border-slate-100 align-top text-[13px] text-slate-700 last:border-0">
                       <th scope="row" className="py-3 pl-5 pr-3 text-sm font-extrabold text-ink">
@@ -263,6 +266,8 @@ function Revenue({ setup }: { setup: FormSetup }) {
                           </td>
                         );
                       })}
+                      <td aria-label={`${line.name} revenue against budget`} className="px-3 py-3 text-right font-bold leading-[44px] tabular-nums text-ink">{percent(shares.vsBudget)}</td>
+                      <td aria-label={`${line.name} cost share of revenue`} className="px-3 py-3 text-right font-bold leading-[44px] tabular-nums text-ink">{percent(shares.costShare)}</td>
                       {entry ? <EnteredBy name={entry.entered_by_name} at={entry.created_at} /> : <td className="px-3 py-3 leading-[44px]">—</td>}
                       <td className="px-3 py-3">
                         {elsewhere ? (

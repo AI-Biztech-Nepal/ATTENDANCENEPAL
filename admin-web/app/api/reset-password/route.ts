@@ -51,11 +51,15 @@ export async function POST(req: NextRequest) {
 
   const { data: link, error: linkError } = await admin
     .from('profiles')
-    .select('id')
+    .select('id, role')
     .eq('employee_id', employeeId)
     .maybeSingle();
   if (linkError || !link) {
     return NextResponse.json({ error: 'This employee has no login to reset.' }, { status: 404 });
+  }
+  // HR is held to rules about its own attendance; taking over another HR's or the Admin's login would get round them.
+  if (callerProfile.role === 'hr' && link.id !== callerData.user.id && (link.role === 'hr' || link.role === 'admin')) {
+    return NextResponse.json({ error: 'Only the Admin can reset the password of an HR or Admin login.' }, { status: 403 });
   }
 
   const { error: updateError } = await admin.auth.admin.updateUserById(link.id, { password });

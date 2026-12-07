@@ -25,6 +25,7 @@ import ComplaintsScreen from './src/screens/ComplaintsScreen';
 import AdminPayrollDetailScreen from './src/screens/AdminPayrollDetailScreen';
 import PayrollScreen from './src/screens/PayrollScreen';
 import TasksScreen from './src/screens/TasksScreen';
+import TaskReportsScreen from './src/screens/TaskReportsScreen';
 import DevicesScreen from './src/screens/DevicesScreen';
 import LeaveApprovalScreen from './src/screens/LeaveApprovalScreen';
 import CorrectionsScreen from './src/screens/CorrectionsScreen';
@@ -248,6 +249,7 @@ function MoreStackScreen() {
       <MoreStack.Screen name="Corrections" component={CorrectionsScreen} options={{ title: 'Attendance Corrections' }} />
       <MoreStack.Screen name="Leave" component={LeaveApprovalScreen} options={{ title: 'Leave' }} />
       <MoreStack.Screen name="Tasks" component={TasksScreen} options={{ title: 'Tasks & Rewards' }} />
+      <MoreStack.Screen name="TaskReports" component={TaskReportsScreen} options={{ title: 'Task reports' }} />
       <MoreStack.Screen name="Payroll" component={PayrollScreen} options={{ title: 'Payroll' }} />
       <MoreStack.Screen name="PayrollDetail" component={AdminPayrollDetailScreen} options={{ title: 'Payroll Detail' }} />
       <MoreStack.Screen name="Audits" component={AuditsScreen} options={{ title: 'Audits' }} />

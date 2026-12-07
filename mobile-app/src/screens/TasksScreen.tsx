@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, TouchableOpacity, Modal, TextInput, ScrollView } from 'react-native';
-import { useFocusEffect, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { nepalTodayIso } from '../lib/shift';
 import type { Employee, Task, TaskStatus, TaskUpdate } from '../types';
@@ -32,6 +32,7 @@ export default function TasksScreen() {
   const [filter, setFilter] = useState<TaskStatus | 'All'>('submitted');
   // The bell's "Overdue tasks" opens this screen on all of them.
   const asked = useRoute().params as { filter?: 'All'; at?: number } | undefined;
+  const navigation = useNavigation<{ navigate: (screen: string) => void }>();
   useEffect(() => {
     if (asked?.filter) setFilter(asked.filter);
   }, [asked?.filter, asked?.at]);
@@ -153,6 +154,9 @@ export default function TasksScreen() {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        <TouchableOpacity accessibilityRole="button" style={[styles.assignBtn, styles.reportsBtn]} onPress={() => navigation.navigate('TaskReports')}>
+          <Text style={[styles.assignBtnText, styles.reportsBtnText]}>Reports</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={styles.assignBtn} onPress={() => setShowForm(true)}>
           <Text style={styles.assignBtnText}>+ Assign</Text>
         </TouchableOpacity>
@@ -332,6 +336,8 @@ const styles = StyleSheet.create({
   filterChipTextActive: { color: colors.white },
   assignBtn: { backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
   assignBtnText: { color: colors.white, fontSize: 12, fontWeight: '700' },
+  reportsBtn: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.accent, marginRight: 8 },
+  reportsBtnText: { color: colors.accent },
   card: { backgroundColor: colors.white, borderRadius: 12, padding: 12, marginBottom: 10, borderWidth: 1, borderColor: colors.slate200 },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   employeeName: { fontSize: 11, color: colors.slate500 },

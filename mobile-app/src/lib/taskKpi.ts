@@ -5,7 +5,7 @@
 import { slotEndMs } from './taskClock';
 
 /** Its time has come: expected to be done by now. Its day has gone by, or it is today and its slot is over; a task with no slot is due from the day after. */
-export function taskDue(t: { due_date: string | null; start_time: string | null; end_time: string | null }, nowMs: number, today: string): boolean {
+export function taskDue(t: { due_date: string | null; start_time?: string | null; end_time?: string | null }, nowMs: number, today: string): boolean {
   if (!t.due_date) return false;
   if (t.due_date < today) return true;
   if (t.due_date > today) return false;

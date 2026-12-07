@@ -30,7 +30,7 @@ Requires a Supabase project with `../supabase/schema.sql` applied, plus:
 
 The KPI and feedback screens (My KPIs and Feedback for employees; KPIs, a person's Overview, Customer feedback and Colleague reviews for
 admin and HR) are the website's, ported to the phone. The numbers and rules live in plain TypeScript files that are **copies** of
-`admin-web/lib/*.ts` (`kpi`, `kpiLoad`, `kpiSettings`, `taskKpi`, `rebookingKpi`, `feedbackKpi`, `npsKpi`, `colleagueKpi`, `colleagueFeedback`,
+`admin-web/lib/*.ts` (`kpi`, `kpiLoad`, `kpiSettings`, `taskKpi`, `taskReport`, `rebookingKpi`, `feedbackKpi`, `npsKpi`, `colleagueKpi`, `colleagueFeedback`,
 `customerFeedback`, `guestDetails`, `guestHistory`, `rebookingVisits`, `serviceKpi`, `reportKpi`, `compareKpi`, `ownKpi`, `kpiForms`, `kpiRoles`,
 `kpiPublish`, `kpiUpdated`, `serviceLog`, `inactivity`, `teamToday`, `outletResults`, `complaintLog`, `auditLog`, `sessionLog`, `enquiryLog`, `turnaroundLog`, `stockLog`, `safetyLog`, `revenueLog`, `salesLog` (only `readAmount`), `staffRole`, and the `use*` hooks; `outlet` holds only the parts the phone uses; `kpiSources` and `useKpiMonths` hold only the parts the phone uses).
 Each starts with a "Ported from admin-web/lib/…" line. Only the import paths differ (`./types` becomes `../types`, `./taskSchedule` becomes

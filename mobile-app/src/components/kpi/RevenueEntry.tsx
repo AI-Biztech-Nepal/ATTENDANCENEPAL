@@ -8,7 +8,7 @@ import { otherCalendarSpan } from '../../lib/kpi';
 import { isMissingTable, loadProblem } from '../../lib/kpiLoad';
 import { inSentence, type FormSetup } from '../../lib/kpiForms';
 import {
-  FIGURES, REVENUE_COLUMNS, REVENUE_MIGRATION, figuresChanged, figuresOf, figuresProblem, figuresRow, revenueLines,
+  FIGURES, REVENUE_COLUMNS, REVENUE_MIGRATION, figuresChanged, figuresOf, figuresProblem, figuresRow, revenueLines, revenueShares,
   type Figure, type Figures, type RevenueLine, type RevenueRow,
 } from '../../lib/revenueLog';
 import { colors } from '../../theme';
@@ -25,6 +25,7 @@ export default function RevenueEntry({ outlet }: { outlet: boolean }) {
 }
 
 const money = (value: number | string | null) => (value == null ? '—' : Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 }));
+const percent = (value: number | null) => (value == null ? '—' : `${value}%`);
 
 function Revenue({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
@@ -210,6 +211,8 @@ function Revenue({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
                 ))}
                 {line.saved ? (
                   <View>
+                    <Text style={e.sub}>Revenue against budget {percent(revenueShares(line.saved).vsBudget)}</Text>
+                    <Text style={e.sub}>Cost share of revenue {percent(revenueShares(line.saved).costShare)}</Text>
                     <Text style={e.sub}>Entered by {line.saved.entered_by_name ?? '—'}</Text>
                     {removeLink(line, line.saved)}
                   </View>
