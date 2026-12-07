@@ -25,7 +25,7 @@ export default function SafetyEntry({ outlet }: { outlet: boolean }) {
 function Incidents({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
   const who = safetyPerson(setup.type);
   const listName = `the ${inSentence(setup.forms.safety.name)}`;
 
@@ -187,7 +187,7 @@ function Incidents({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
           <PickerField
             label={who}
             value={draft.person}
-            options={[{ id: '', label: 'No one' }, ...people.filter(p => p.status === 'active' || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))]}
+            options={[{ id: '', label: 'No one' }, ...people.filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))]}
             onChange={v => change({ person: v })}
             placeholder="No one"
           />

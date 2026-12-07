@@ -11,7 +11,6 @@ import {
   AUDITS_MIGRATION, AUDIT_COLUMNS, CHECKLIST_COLUMNS, auditDraft, auditProblem, auditRow, earnedProblem, emptyAudit,
   type AuditDraft, type AuditProblem, type AuditRow, type Checklist,
 } from '../../lib/auditLog';
-import { useMyEmployeeId } from '../../lib/useMyKpi';
 import { colors } from '../../theme';
 import DatePicker from '../DatePicker';
 import { Button, Message, MonthStepper, Segmented, Sheet, SLATE } from './KpiUi';
@@ -28,8 +27,7 @@ export default function AuditsEntry({ outlet }: { outlet: boolean }) {
 function Checklists({ outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
-  const me = useMyEmployeeId();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
 
   // Null until read.
   const [checklists, setChecklists] = useState<Checklist[] | null>(null);
@@ -249,7 +247,7 @@ function Checklists({ outlet }: { setup: FormSetup; outlet: boolean }) {
                 label={who}
                 value={draft.person}
                 // A manager does not write down a check about themselves.
-                options={people.filter(p => (p.status === 'active' || p.id === draft.person) && !(outlet && p.id === me)).map(p => ({ id: p.id, label: p.name }))}
+                options={people.filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
                 onChange={v => change('person', v)}
                 placeholder="Choose…"
               />

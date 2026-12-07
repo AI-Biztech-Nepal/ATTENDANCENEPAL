@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import { useCompanyName } from '@/lib/companyName';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { buildMonth, formatAdDate, monthDateRange, stepAnchor, todayAnchor } from '@/lib/calendar';
@@ -49,6 +50,12 @@ function FeedbackSection() {
   const { words } = useKpiSettings();
 
   const [people, setPeople] = useState<Person[]>([]);
+  // HR on their own page: the database refuses forms about yourself (20261207200000), so there is nothing to type or edit.
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
+  const own = employeeId === ownId;
   // Only this person: a form typed in here is about them, even if they have left.
   const staff = useMemo(() => people.filter(p => p.id === employeeId), [people, employeeId]);
   const blank = useCallback(() => ({ ...emptyDraft(today), employeeId }), [today, employeeId]);
@@ -207,6 +214,11 @@ function FeedbackSection() {
         </div>
 
         <div className="flex flex-wrap items-start gap-5">
+          {own ? (
+            <p className="m-0 w-full min-w-0 max-w-[520px] flex-[1_1_440px] rounded-xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-700 shadow-sm">
+              Someone else has to type in forms about you.
+            </p>
+          ) : (
           <form
             noValidate
             onSubmit={save}
@@ -253,6 +265,7 @@ function FeedbackSection() {
               </button>
             </div>
           </form>
+          )}
 
           <section aria-labelledby="typed-in-heading" className="min-w-0 flex-[2_1_560px] overflow-hidden rounded-xl border border-slate-200 bg-white pt-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-3.5">
@@ -328,6 +341,7 @@ function FeedbackSection() {
                           {r.reference && <span className="mt-0.5 block text-xs text-slate-600">For: {r.reference}</span>}
                         </td>
                         <td className="px-6 py-[13px] text-right">
+                          {!own && (
                           <button
                             type="button"
                             onClick={() => setEditing(r)}
@@ -336,6 +350,7 @@ function FeedbackSection() {
                           >
                             Edit
                           </button>
+                          )}
                         </td>
                       </tr>
                     ))

@@ -34,7 +34,7 @@ function Stockouts({ setup }: { setup: FormSetup }) {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets();
   const who = stockPerson(setup.type);
   const listName = `the ${inSentence(title)}`;
 
@@ -195,7 +195,7 @@ function Stockouts({ setup }: { setup: FormSetup }) {
               <select value={draft.person} onChange={e => change({ person: e.target.value })} aria-invalid={!!error('person')} className={`${box('person')} pr-9`}>
                 <option value="">Choose…</option>
                 {people
-                  .filter(p => p.status === 'active' || p.id === draft.person)
+                  .filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person)
                   .map(p => (
                     <option key={p.id} value={p.id}>
                       {p.name}

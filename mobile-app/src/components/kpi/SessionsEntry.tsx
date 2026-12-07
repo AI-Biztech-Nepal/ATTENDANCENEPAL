@@ -27,7 +27,7 @@ export default function SessionsEntry({ outlet }: { outlet: boolean }) {
 function Sessions({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
   const { ask } = setup;
   const served = wordsFor(setup.people);
   const visit = inSentence(setup.visit);
@@ -191,7 +191,7 @@ function Sessions({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
           <PickerField
             label={setup.worker}
             value={draft.therapist}
-            options={people.filter(p => p.status === 'active' || p.id === draft.therapist).map(p => ({ id: p.id, label: p.name }))}
+            options={people.filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.therapist).map(p => ({ id: p.id, label: p.name }))}
             onChange={v => change({ therapist: v })}
             placeholder="Choose…"
           />
@@ -203,7 +203,7 @@ function Sessions({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
               <PickerField
                 label={setup.receiver}
                 value={draft.frontDesk}
-                options={people.filter(p => p.status === 'active' || p.id === draft.frontDesk).map(p => ({ id: p.id, label: p.name }))}
+                options={people.filter(p => (p.status === 'active' && canPick(p.id, true)) || p.id === draft.frontDesk).map(p => ({ id: p.id, label: p.name }))}
                 onChange={v => change({ frontDesk: v })}
                 placeholder="Choose…"
               />

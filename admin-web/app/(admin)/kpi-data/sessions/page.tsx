@@ -35,7 +35,7 @@ function SessionLog({ setup }: { setup: FormSetup }) {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets();
   const { ask } = setup;
   const served = wordsFor(setup.people);
   const visit = inSentence(setup.visit);
@@ -88,7 +88,8 @@ function SessionLog({ setup }: { setup: FormSetup }) {
 
   const nameOf = (id: string | null) => people.find(p => p.id === id)?.name ?? '—';
   // People still working here, plus whoever the row being edited already names.
-  const choices = (current: string) => people.filter(p => p.status === 'active' || p.id === current);
+  const choices = (field: 'therapist' | 'frontDesk') =>
+    people.filter(p => (p.status === 'active' && canPick(p.id, field === 'frontDesk')) || p.id === draft[field]);
 
   function change(field: keyof SessionDraft, value: string) {
     setDraft(d => ({ ...d, [field]: value }));
@@ -210,7 +211,7 @@ function SessionLog({ setup }: { setup: FormSetup }) {
         className={`${box(field)} pr-9`}
       >
         <option value="">Choose…</option>
-        {choices(draft[field]).map(p => (
+        {choices(field).map(p => (
           <option key={p.id} value={p.id}>
             {p.name}
           </option>

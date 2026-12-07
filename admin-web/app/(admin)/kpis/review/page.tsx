@@ -158,11 +158,14 @@ function ReviewMonth({ start, end, label, standing, reload }: {
                       : 'Employees do not see it until it is published.'}
             </p>
           </div>
-          {(standing.kind === 'open' || standing.kind === 'reopened') && over && (
+          {(standing.kind === 'open' || standing.kind === 'reopened') && over && (isAdmin ? (
             <button type="button" onClick={publish} disabled={busy || loading || review.problems.length > 0 || rows.length === 0} className={PRIMARY}>
               {busy ? 'Publishing…' : standing.kind === 'reopened' ? 'Publish again' : `Publish ${label}`}
             </button>
-          )}
+          ) : (
+            // 20261207220000: the database publishes only from an Admin.
+            <p className="m-0 text-sm font-semibold text-slate-600">Only the Admin can publish a month.</p>
+          ))}
           {published && month && !month.asked_at && !asking && (
             <button type="button" onClick={() => setAsking(true)} className={OUTLINE}>
               {isAdmin ? 'Reopen' : 'Ask to reopen'}

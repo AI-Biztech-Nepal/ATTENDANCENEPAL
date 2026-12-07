@@ -25,7 +25,7 @@ export default function StockEntry({ outlet }: { outlet: boolean }) {
 function Stockouts({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
   const who = stockPerson(setup.type);
   const listName = `the ${inSentence(setup.forms.stock.name)}`;
 
@@ -187,7 +187,7 @@ function Stockouts({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
           <PickerField
             label={who}
             value={draft.person}
-            options={people.filter(p => p.status === 'active' || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
+            options={people.filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
             onChange={v => change({ person: v })}
             placeholder="Choose…"
           />

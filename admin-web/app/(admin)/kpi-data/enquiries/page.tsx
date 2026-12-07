@@ -31,7 +31,7 @@ function Enquiries({ setup }: { setup: FormSetup }) {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets();
   const led = `Led to a ${inSentence(setup.visit)}?`;
   const listName = `the ${inSentence(title)}`;
   const outcomes: { value: Outcome; title: string }[] = [
@@ -206,7 +206,7 @@ function Enquiries({ setup }: { setup: FormSetup }) {
               <select value={draft.person} onChange={e => change({ person: e.target.value })} aria-invalid={!!error('person')} className={`${box('person')} pr-9`}>
                 <option value="">Choose…</option>
                 {people
-                  .filter(p => p.status === 'active' || p.id === draft.person)
+                  .filter(p => (p.status === 'active' && canPick(p.id, true)) || p.id === draft.person)
                   .map(p => (
                     <option key={p.id} value={p.id}>
                       {p.name}

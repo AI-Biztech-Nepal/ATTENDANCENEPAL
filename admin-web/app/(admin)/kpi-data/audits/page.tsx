@@ -14,7 +14,6 @@ import {
   AUDITS_MIGRATION, AUDIT_COLUMNS, CHECKLIST_COLUMNS, ITEM_MAX, MAX_ITEMS, NAME_MAX, auditDraft, auditProblem, auditRow, checklistDraft, earnedProblem, emptyAudit, readChecklist,
   type AuditDraft, type AuditProblem, type AuditRow, type Checklist, type ChecklistDraft,
 } from '@/lib/auditLog';
-import { useMyEmployeeId } from '@/lib/useMyKpi';
 import DatePicker from '@/components/DatePicker';
 import { DuplicateNote, ENTRY_BOX, ENTRY_PAGE_SIZE, ENTRY_TH, EditButton, EnteredBy, EntryHeader, Field, FormButtons, FormGate, FormMessages, ListFooter, useEntryScope, useStaffAndOutlets } from '@/components/kpi/EntryParts';
 
@@ -38,10 +37,9 @@ function Checklists({ setup }: { setup: FormSetup }) {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets();
   // An outlet manager writes checks down; the checklists themselves stay the Admin's.
   const { outlet: asManager } = useEntryScope();
-  const me = useMyEmployeeId();
 
   // Null until read.
   const [checklists, setChecklists] = useState<Checklist[] | null>(null);
@@ -304,8 +302,7 @@ function Checklists({ setup }: { setup: FormSetup }) {
                 <select ref={personRef} value={draft.person} onChange={e => change('person', e.target.value)} aria-invalid={!!error('person')} className={`${box(!!error('person'))} pr-9`}>
                   <option value="">Choose…</option>
                   {people
-                    // A manager does not write down a check about themselves.
-                    .filter(p => (p.status === 'active' || p.id === draft.person) && !(asManager && p.id === me))
+                    .filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person)
                     .map(p => (
                       <option key={p.id} value={p.id}>
                         {p.name}

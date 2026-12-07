@@ -25,7 +25,7 @@ export default function TurnaroundEntry({ outlet }: { outlet: boolean }) {
 function Turnarounds({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
   const words = turnaroundWords(setup.type, setup.people);
   const listName = `the ${inSentence(setup.forms.turnaround.name)}`;
 
@@ -194,7 +194,7 @@ function Turnarounds({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
           <PickerField
             label={words.person}
             value={draft.person}
-            options={people.filter(p => p.status === 'active' || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
+            options={people.filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
             onChange={v => change({ person: v })}
             placeholder="Choose…"
           />

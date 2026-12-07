@@ -25,7 +25,7 @@ export default function ComplaintsEntry({ outlet }: { outlet: boolean }) {
 function Complaints({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
   const who = complaintPerson(setup.type);
   const listName = `the ${inSentence(setup.forms.complaints.name)}`;
 
@@ -189,7 +189,7 @@ function Complaints({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
           <PickerField
             label={who}
             value={draft.person}
-            options={[{ id: '', label: 'Not assigned yet' }, ...people.filter(p => p.status === 'active' || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))]}
+            options={[{ id: '', label: 'Not assigned yet' }, ...people.filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))]}
             onChange={v => change({ person: v })}
           />
           <ErrorLine text={error('person')} />

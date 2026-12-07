@@ -38,7 +38,7 @@ function Training({ setup }: { setup: FormSetup }) {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets();
   const listName = `the ${inSentence(title)}`;
 
   const [draft, setDraft] = useState<TrainingDraft>(() => emptyTraining(today));
@@ -95,7 +95,7 @@ function Training({ setup }: { setup: FormSetup }) {
   };
 
   // Everyone active, anyone already ticked, and (first) ticked people no longer on the staff list, so they can be seen.
-  const staff = people.filter(p => p.status === 'active' || draft.people.includes(p.id));
+  const staff = people.filter(p => (p.status === 'active' && canPick(p.id)) || draft.people.includes(p.id));
   const gone = people.length ? draft.people.filter(id => !people.some(p => p.id === id)).map(id => ({ id, name: 'Removed person' })) : [];
   const sought = find.trim().toLowerCase();
   const choices = [...gone, ...staff].filter(p => p.name.toLowerCase().includes(sought));

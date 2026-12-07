@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useOutletTeam } from '@/lib/outlet';
+import { useMyEmployeeId } from '@/lib/useMyKpi';
 import { nepalTodayIso } from '@/lib/shift';
 import { emptyDraft, feedbackRow, validateFeedback, type FeedbackDraft } from '@/lib/customerFeedback';
 import DatePicker from '@/components/DatePicker';
@@ -17,7 +18,9 @@ export default function FeedbackForm() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
-  const people = team.filter(p => p.status === 'active');
+  // Never the front desk themselves: the database refuses a form about yourself (20261207220000).
+  const me = useMyEmployeeId();
+  const people = team.filter(p => p.status === 'active' && p.id !== me);
   const set = (change: Partial<FeedbackDraft>) => setDraft(d => ({ ...d, ...change }));
 
   async function save(e: React.FormEvent) {

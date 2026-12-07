@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import * as Print from 'expo-print';
 import { supabase } from '../../lib/supabase';
+import { fetchHrOwnEmployeeId } from '../../lib/reviewAttendance';
 import { colors } from '../../theme';
 import { buildMonth, formatAdDate, monthDateRange, stepAnchor, type CalendarAnchor } from '../../lib/calendar';
 import { useCalendarSystem } from '../../lib/CalendarSystemContext';
@@ -41,6 +42,12 @@ function Section({ employeeId, anchor, onAnchor }: { employeeId: string; anchor:
   const { words } = useKpiSettings();
 
   const [personName, setPersonName] = useState('');
+  // HR on their own page: the database refuses forms about yourself (20261207200000), so there is nothing to type or edit.
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
+  const own = employeeId === ownId;
   const blank = useCallback(() => ({ ...emptyDraft(today), employeeId }), [today, employeeId]);
 
   // --- the typing card ---
@@ -187,6 +194,11 @@ function Section({ employeeId, anchor, onAnchor }: { employeeId: string; anchor:
         </Text>
       ) : null}
 
+      {own ? (
+        <View style={s.card}>
+          <Text style={s.help}>Someone else has to type in forms about you.</Text>
+        </View>
+      ) : (
       <View accessibilityLabel="Type in a paper form" style={s.card}>
         <Text style={s.title} accessibilityRole="header">
           Type in a paper form
@@ -216,6 +228,7 @@ function Section({ employeeId, anchor, onAnchor }: { employeeId: string; anchor:
           <Button label="Clear" kind="outline" onPress={clear} disabled={saving} />
         </View>
       </View>
+      )}
 
       <View accessibilityLabel="Forms typed in" style={s.card}>
         <Text style={s.title} accessibilityRole="header">
@@ -263,9 +276,11 @@ function Section({ employeeId, anchor, onAnchor }: { employeeId: string; anchor:
                   {r.comment ? <Text style={s.rowComment}>{r.comment}</Text> : null}
                   {r.reference ? <Text style={s.rowSub}>For: {r.reference}</Text> : null}
                 </View>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit the form for ${personName || 'this employee'} on ${dayText(r.given_on)}`} onPress={() => setEditing(r)} style={s.edit}>
-                  <Text style={s.editText}>Edit</Text>
-                </TouchableOpacity>
+                {own ? null : (
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Edit the form for ${personName || 'this employee'} on ${dayText(r.given_on)}`} onPress={() => setEditing(r)} style={s.edit}>
+                    <Text style={s.editText}>Edit</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             ))}
           </View>

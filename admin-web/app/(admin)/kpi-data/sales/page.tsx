@@ -36,7 +36,7 @@ function ExtraSales({ setup }: { setup: FormSetup }) {
   const params = useSearchParams();
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets();
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets();
   const visits = setup.forms.sessions.on;
   const visit = inSentence(setup.visit);
   const served = wordsFor(setup.people);
@@ -253,7 +253,7 @@ function ExtraSales({ setup }: { setup: FormSetup }) {
             <select value={draft.seller} onChange={e => change({ seller: e.target.value })} aria-invalid={!!error('seller')} className={`${box('seller')} pr-9`}>
               <option value="">Choose…</option>
               {people
-                .filter(p => p.status === 'active' || p.id === draft.seller)
+                .filter(p => (p.status === 'active' && canPick(p.id)) || p.id === draft.seller)
                 .map(p => (
                   <option key={p.id} value={p.id}>
                     {p.name}

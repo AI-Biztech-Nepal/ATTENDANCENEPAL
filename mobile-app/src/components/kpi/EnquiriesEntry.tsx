@@ -26,7 +26,7 @@ export default function EnquiriesEntry({ outlet }: { outlet: boolean }) {
 function Enquiries({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
   const { system } = useCalendarSystem();
   const today = useMemo(nepalTodayIso, []);
-  const { people, outlets, error: setupError } = useStaffAndOutlets(outlet);
+  const { people, outlets, error: setupError, canPick } = useStaffAndOutlets(outlet);
   const listName = `the ${inSentence(setup.forms.enquiries.name)}`;
   const led = `Led to a ${inSentence(setup.visit)}?`;
   const outcomes: { value: Outcome; title: string }[] = [
@@ -194,7 +194,7 @@ function Enquiries({ setup, outlet }: { setup: FormSetup; outlet: boolean }) {
           <PickerField
             label={setup.receiver}
             value={draft.person}
-            options={people.filter(p => p.status === 'active' || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
+            options={people.filter(p => (p.status === 'active' && canPick(p.id, true)) || p.id === draft.person).map(p => ({ id: p.id, label: p.name }))}
             onChange={v => change({ person: v })}
             placeholder="Choose…"
           />

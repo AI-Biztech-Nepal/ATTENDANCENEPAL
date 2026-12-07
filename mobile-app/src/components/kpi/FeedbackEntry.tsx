@@ -15,7 +15,7 @@ export default function FeedbackEntry() {
 }
 
 function Form() {
-  const { people } = useStaffAndOutlets(true);
+  const { people, canPick } = useStaffAndOutlets(true);
   const today = useMemo(nepalTodayIso, []);
   const [draft, setDraft] = useState<FeedbackDraft>(() => emptyDraft(nepalTodayIso()));
   const [error, setError] = useState('');
@@ -64,7 +64,7 @@ function Form() {
       <PickerField
         label="Served by"
         value={draft.employeeId}
-        options={people.filter(p => p.status === 'active').map(p => ({ id: p.id, label: p.name }))}
+        options={people.filter(p => p.status === 'active' && canPick(p.id)).map(p => ({ id: p.id, label: p.name }))}
         onChange={v => set({ employeeId: v })}
         placeholder="Pick who served the customer"
       />

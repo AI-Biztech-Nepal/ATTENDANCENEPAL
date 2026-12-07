@@ -157,12 +157,17 @@ function ReviewMonth({ start, end, label, standing, reload, navigation }: {
         </View>
 
         {(standing.kind === 'open' || standing.kind === 'reopened') && over ? (
-          <Button
-            label={standing.kind === 'reopened' ? 'Publish again' : `Publish ${label}`}
-            onPress={publish}
-            busy={busy}
-            disabled={loading || review.problems.length > 0 || rows.length === 0}
-          />
+          isAdmin ? (
+            <Button
+              label={standing.kind === 'reopened' ? 'Publish again' : `Publish ${label}`}
+              onPress={publish}
+              busy={busy}
+              disabled={loading || review.problems.length > 0 || rows.length === 0}
+            />
+          ) : (
+            // 20261207220000: the database publishes only from an Admin.
+            <Text style={s.sub}>Only the Admin can publish a month.</Text>
+          )
         ) : null}
         {published && month && !month.asked_at && !asking ? <Button kind="outline" label={isAdmin ? 'Reopen' : 'Ask to reopen'} onPress={() => setAsking(true)} /> : null}
 

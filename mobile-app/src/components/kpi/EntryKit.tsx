@@ -18,11 +18,14 @@ import { Field } from './FormParts';
 
 export const ENTRY_PAGE_SIZE = 10;
 
-/** Everyone in the company and its branches, for the pickers; for an outlet manager the team and their outlets. */
+/** Everyone in the company and its branches, for the pickers; for an outlet manager the team and their outlets.
+ * `canPick(id)` leaves the signed-in person out: nobody but the Admin may type KPI rows about themselves (20261207200000,
+ * 20261207220000). `canPick(id, true)` keeps a front desk in, where they may still be: the receiver of a visit, the handler of an enquiry. */
 export function useStaffAndOutlets(outlet: boolean) {
   const [people, setPeople] = useState<Employee[]>([]);
   const [outlets, setOutlets] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
+  const [self, setSelf] = useState({ me: '', desk: false });
   useEffect(() => {
     (async () => {
       const staff = outlet ? await supabase.rpc('outlet_team') : await supabase.from('employees').select('id, name, department, gender, status').order('name');
@@ -30,9 +33,19 @@ export function useStaffAndOutlets(outlet: boolean) {
       if (staff.error) setError(`Could not load the employees: ${staff.error.message}`);
       setPeople((staff.data ?? []) as unknown as Employee[]);
       setOutlets(branches ?? []);
+      setSelf(await fetchKpiSelf());
     })();
   }, [outlet]);
-  return { people, outlets, error };
+  const canPick = (id: string, deskMay = false) => id !== self.me || (deskMay && self.desk);
+  return { people, outlets, error, canPick };
+}
+
+async function fetchKpiSelf(): Promise<{ me: string; desk: boolean }> {
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return { me: '', desk: false };
+  const p = (await supabase.from('profiles').select('role, employee_id').eq('id', auth.user.id).single()).data as { role?: string; employee_id?: string | null } | null;
+  if (!p?.employee_id || p.role === 'admin') return { me: '', desk: false };
+  return { me: p.employee_id, desk: p.role === 'employee' && (await supabase.rpc('my_staff_role')).data === 'front_desk' };
 }
 
 /** Shows a form only to a company that switched it on, and hands over that company's setup. */
