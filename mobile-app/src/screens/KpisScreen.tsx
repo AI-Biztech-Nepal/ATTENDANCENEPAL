@@ -22,7 +22,7 @@ import { useFeedbackMonth } from '../lib/useFeedbackKpi';
 import { useColleagueMonth } from '../lib/useColleagueKpi';
 import { useOwnKpis } from '../lib/useOwnKpis';
 import { useOwnMonth } from '../lib/useOwnKpiValues';
-import { useKpiMonths } from '../lib/useKpiMonths';
+import { askFor, useKpiMonths, usePublishAsks } from '../lib/useKpiMonths';
 import { monthStanding } from '../lib/kpiPublish';
 import type { Employee } from '../types';
 import { Button, LoadProblems, Message, MonthStepper, Page, SLATE } from '../components/kpi/KpiUi';
@@ -58,11 +58,21 @@ export default function KpisScreen({ navigation }: any) {
   const rebooking = useRebooking(start, end, isKpiOn('rebooking', settings) && begun);
   // Whether the month is published, read again on coming back from Review and publish.
   const months = useKpiMonths();
+  const asks = usePublishAsks();
   const reloadMonths = months.reload;
-  useFocusEffect(useCallback(() => reloadMonths(), [reloadMonths]));
+  const reloadAsks = asks.reload;
+  useFocusEffect(
+    useCallback(() => {
+      reloadMonths();
+      reloadAsks();
+    }, [reloadMonths, reloadAsks])
+  );
   const standing = monthStanding(months.months, start, end);
-  const asked = standing.kind === 'published' && !!standing.month.asked_at;
-  const pill = standing.kind === 'open' ? null : standing.kind === 'reopened' ? 'Reopened' : standing.kind === 'other' ? 'Published by the other calendar' : asked ? 'Published · reopening asked' : 'Published';
+  const askedPublish = standing.kind !== 'published' && standing.kind !== 'other' && !!askFor(asks.asks, start, end);
+  const asked = (standing.kind === 'published' && !!standing.month.asked_at) || askedPublish;
+  const pill = askedPublish
+    ? `${standing.kind === 'reopened' ? 'Reopened' : 'Not published'} · publishing asked`
+    : standing.kind === 'open' ? null : standing.kind === 'reopened' ? 'Reopened' :standing.kind === 'other' ? 'Published by the other calendar' : asked ? 'Published · reopening asked' : 'Published';
 
   const departments = useMemo(() => [...new Set(employees.map(e => e.department).filter((d): d is string => !!d))].sort((a, b) => a.localeCompare(b)), [employees]);
   // A department that is not in the new month's list is the same as "all".

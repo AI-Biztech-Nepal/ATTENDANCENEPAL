@@ -18,7 +18,7 @@ import { problemsOf } from '@/lib/kpiLoad';
 import { useOwnKpis } from '@/lib/useOwnKpis';
 import { useOwnMonth } from '@/lib/useOwnKpiValues';
 import { useIsAdmin } from '@/lib/useKpiRoles';
-import { useKpiMonths } from '@/lib/useKpiMonths';
+import { askFor, useKpiMonths, usePublishAsks } from '@/lib/useKpiMonths';
 import { monthStanding } from '@/lib/kpiPublish';
 import Link from 'next/link';
 import KpiOverviewTable from '@/components/kpi/KpiOverviewTable';
@@ -52,6 +52,7 @@ function Kpis() {
   const [department, setDepartment] = useState('');
   const isAdmin = useIsAdmin();
   const months = useKpiMonths();
+  const asks = usePublishAsks();
 
   const { start, end } = useMemo(() => monthDateRange(system, anchor), [system, anchor]);
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
@@ -142,8 +143,11 @@ function Kpis() {
         )}
         {(() => {
           const standing = monthStanding(months.months, start, end);
-          if (standing.kind === 'open') return null;
-          const text = standing.kind === 'reopened' ? 'Reopened' : standing.kind === 'other' ? 'Published by the other calendar' : standing.month.asked_at ? 'Published · reopening asked' : 'Published';
+          const askedPublish = standing.kind !== 'published' && standing.kind !== 'other' && !!askFor(asks.asks, start, end);
+          if (standing.kind === 'open' && !askedPublish) return null;
+          const text = askedPublish
+            ? `${standing.kind === 'reopened' ? 'Reopened' : 'Not published'} · publishing asked`
+            : standing.kind === 'reopened' ? 'Reopened' : standing.kind === 'other' ? 'Published by the other calendar' : standing.kind === 'published' && standing.month.asked_at ? 'Published · reopening asked' : 'Published';
           return (
             <span className={`rounded-full px-3 py-1.5 text-xs font-extrabold ${standing.kind === 'published' && !standing.month.asked_at ? 'bg-emerald-50 text-emerald-800' : 'bg-warning-bg text-warning-text'}`}>{text}</span>
           );

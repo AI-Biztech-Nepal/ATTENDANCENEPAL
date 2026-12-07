@@ -30,6 +30,34 @@ export function useKpiMonths() {
   return { loaded: !!data, months: data?.months ?? [], error: data?.error ?? '', missing: !!data?.missing, reload };
 }
 
+export type PublishAsk = { period_start: string; period_end: string; asked_at: string; asked_by_name: string | null };
+
+/** HR's asks for the Admin to publish a month (20261207240000), for admin / HR. A failed read (the table not there yet) shows
+ * none: an ask is a reminder, publishing does not depend on it. */
+export function usePublishAsks() {
+  const [asks, setAsks] = useState<PublishAsk[]>([]);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    supabase
+      .from('kpi_publish_asks')
+      .select('period_start, period_end, asked_at, asked_by_name')
+      .then(({ data }) => {
+        if (live) setAsks((data as PublishAsk[] | null) ?? []);
+      });
+    return () => {
+      live = false;
+    };
+  }, [version]);
+
+  const reload = useCallback(() => setVersion(v => v + 1), []);
+  return { asks, reload };
+}
+
+/** The ask that covers any day of `start`..`end` (either calendar's month). */
+export const askFor = (asks: PublishAsk[], start: string, end: string) => asks.find(a => a.period_start <= end && a.period_end >= start);
+
 export type MonthFor = {
   loaded: boolean;
   state: 'live' | 'published' | 'reopened' | 'other' | 'unpublished';

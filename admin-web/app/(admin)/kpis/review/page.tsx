@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
@@ -13,7 +13,7 @@ import { isMissingTable, loadProblem } from '@/lib/kpiLoad';
 import { FORM_IDS } from '@/lib/kpiForms';
 import { SOURCES } from '@/lib/kpiSources';
 import { MONTHS_MIGRATION, monthStanding, roleOn, type Figure, type KpiMonth } from '@/lib/kpiPublish';
-import { useKpiMonths } from '@/lib/useKpiMonths';
+import { askFor, useKpiMonths, usePublishAsks, type PublishAsk } from '@/lib/useKpiMonths';
 import { useMonthReview } from '@/lib/useMonthReview';
 import { useFormSetup } from '@/lib/useFormSetup';
 import { useIsAdmin } from '@/lib/useKpiRoles';
@@ -28,6 +28,7 @@ const CARD = 'min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm';
 const PRIMARY = 'min-h-[44px] rounded-[10px] bg-teal-700 px-6 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-60';
 const OUTLINE = 'min-h-[44px] rounded-[10px] border border-teal-700 bg-white px-[18px] text-sm font-extrabold text-teal-700 hover:bg-teal-50 disabled:opacity-60';
 const LINK = 'font-extrabold text-teal-700 underline';
+const ASKS_MIGRATION = '20261207240000_own_revenue_reviews_publish_ask.sql';
 
 type Row = { id: string; name: string; role: string; figures: Figure[] };
 
@@ -52,7 +53,14 @@ function Review() {
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
   const months = useKpiMonths();
+  const asks = usePublishAsks();
   const standing = monthStanding(months.months, start, end);
+  const reloadMonths = months.reload;
+  const reloadAsks = asks.reload;
+  const reload = useCallback(() => {
+    reloadMonths();
+    reloadAsks();
+  }, [reloadMonths, reloadAsks]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -70,17 +78,18 @@ function Review() {
         </p>
       ) : (
         // A new month starts afresh: no half-typed reason or old message carries over.
-        <ReviewMonth key={`${start}|${end}`} start={start} end={end} label={label} standing={standing} reload={months.reload} />
+        <ReviewMonth key={`${start}|${end}`} start={start} end={end} label={label} standing={standing} ask={askFor(asks.asks, start, end)} reload={reload} />
       )}
     </div>
   );
 }
 
-function ReviewMonth({ start, end, label, standing, reload }: {
+function ReviewMonth({ start, end, label, standing, ask, reload }: {
   start: string;
   end: string;
   label: string;
   standing: ReturnType<typeof monthStanding>;
+  ask: PublishAsk | undefined;
   reload: () => void;
 }) {
   const { system } = useCalendarSystem();
@@ -105,14 +114,14 @@ function ReviewMonth({ start, end, label, standing, reload }: {
     : review.rows.map(r => ({ id: r.employee.id, name: r.employee.name, role: r.role, figures: r.figures }));
   const loading = published ? frozen.loading : review.loading;
 
-  async function run(call: () => PromiseLike<{ error: { code?: string; message: string } | null }>, done: string) {
+  async function run(call: () => PromiseLike<{ error: { code?: string; message: string } | null }>, done: string, migration = MONTHS_MIGRATION) {
     setBusy(true);
     setError('');
     setNotice('');
     const { error: failed } = await call();
     setBusy(false);
     if (failed) {
-      setError(isMissingTable(failed) ? loadProblem('publishing months', failed, MONTHS_MIGRATION) : failed.message);
+      setError(isMissingTable(failed) ? loadProblem('publishing months', failed, migration) : failed.message);
     } else {
       setNotice(done);
       setAsking(false);
@@ -162,9 +171,11 @@ function ReviewMonth({ start, end, label, standing, reload }: {
             <button type="button" onClick={publish} disabled={busy || loading || review.problems.length > 0 || rows.length === 0} className={PRIMARY}>
               {busy ? 'Publishing…' : standing.kind === 'reopened' ? 'Publish again' : `Publish ${label}`}
             </button>
-          ) : (
-            // 20261207220000: the database publishes only from an Admin.
-            <p className="m-0 text-sm font-semibold text-slate-600">Only the Admin can publish a month.</p>
+          ) : ask ? null : (
+            // 20261207220000: the database publishes only from an Admin; HR asks them (20261207240000).
+            <button type="button" disabled={busy} onClick={() => run(() => supabase.rpc('ask_publish_kpi_month', { p_start: start, p_end: end }), 'Sent to the Admin.', ASKS_MIGRATION)} className={PRIMARY}>
+              {busy ? 'Sending…' : 'Ask the Admin to publish'}
+            </button>
           ))}
           {published && month && !month.asked_at && !asking && (
             <button type="button" onClick={() => setAsking(true)} className={OUTLINE}>
@@ -172,6 +183,12 @@ function ReviewMonth({ start, end, label, standing, reload }: {
             </button>
           )}
         </div>
+
+        {(standing.kind === 'open' || standing.kind === 'reopened') && ask && (
+          <p className="m-0 rounded-lg bg-warning-bg px-4 py-3 text-sm font-semibold text-warning-text">
+            {ask.asked_by_name ?? 'HR'} asked {isAdmin ? 'you' : 'the Admin'} to publish it, {formatDateTime(ask.asked_at, system)}.
+          </p>
+        )}
 
         {published && month?.asked_at && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-warning-bg px-4 py-3">

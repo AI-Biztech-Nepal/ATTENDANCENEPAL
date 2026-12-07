@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { colors } from '../theme';
 import { supabase } from '../lib/supabase';
@@ -12,7 +12,7 @@ import { FORM_IDS, type FormId } from '../lib/kpiForms';
 import { SOURCES } from '../lib/kpiSources';
 import { MONTHS_MIGRATION, monthStanding, roleOn, type Figure, type KpiMonth } from '../lib/kpiPublish';
 import type { KpiPlan, KpiRole } from '../lib/kpiRoles';
-import { useKpiMonths } from '../lib/useKpiMonths';
+import { askFor, useKpiMonths, usePublishAsks, type PublishAsk } from '../lib/useKpiMonths';
 import { useMonthReview } from '../lib/useMonthReview';
 import { useFormSetup } from '../lib/useFormSetup';
 import { Button, LoadProblems, Message, MonthStepper, Page, SLATE } from '../components/kpi/KpiUi';
@@ -35,7 +35,14 @@ export default function KpiReviewScreen({ route, navigation }: any) {
   const label = useMemo(() => buildMonth(system, anchor).label, [system, anchor]);
   const otherSpan = useMemo(() => otherCalendarSpan(system, start, end), [system, start, end]);
   const months = useKpiMonths();
+  const asks = usePublishAsks();
   const standing = monthStanding(months.months, start, end);
+  const reloadMonths = months.reload;
+  const reloadAsks = asks.reload;
+  const reload = useCallback(() => {
+    reloadMonths();
+    reloadAsks();
+  }, [reloadMonths, reloadAsks]);
 
   return (
     <Page>
@@ -54,13 +61,16 @@ export default function KpiReviewScreen({ route, navigation }: any) {
           end={end}
           label={label}
           standing={standing}
-          reload={months.reload}
+          ask={askFor(asks.asks, start, end)}
+          reload={reload}
           navigation={navigation}
         />
       )}
     </Page>
   );
 }
+
+const ASKS_MIGRATION = '20261207240000_own_revenue_reviews_publish_ask.sql';
 
 /** Asks before publishing: the phone's own dialog, or the browser's when the app runs on the web. */
 function askToPublish(title: string, message: string): Promise<boolean> {
@@ -74,11 +84,12 @@ function askToPublish(title: string, message: string): Promise<boolean> {
   });
 }
 
-function ReviewMonth({ start, end, label, standing, reload, navigation }: {
+function ReviewMonth({ start, end, label, standing, ask, reload, navigation }: {
   start: string;
   end: string;
   label: string;
   standing: ReturnType<typeof monthStanding>;
+  ask: PublishAsk | undefined;
   reload: () => void;
   navigation: Nav;
 }) {
@@ -102,14 +113,14 @@ function ReviewMonth({ start, end, label, standing, reload, navigation }: {
   const rows: Row[] = published ? frozen.rows : review.rows.map(r => ({ id: r.employee.id, name: r.employee.name, role: r.role, figures: r.figures }));
   const loading = published ? frozen.loading : review.loading;
 
-  async function run(call: () => PromiseLike<{ error: { code?: string; message: string } | null }>, done: string) {
+  async function run(call: () => PromiseLike<{ error: { code?: string; message: string } | null }>, done: string, migration = MONTHS_MIGRATION) {
     setBusy(true);
     setError('');
     setNotice('');
     const { error: failed } = await call();
     setBusy(false);
     if (failed) {
-      setError(isMissingTable(failed) ? loadProblem('publishing months', failed, MONTHS_MIGRATION) : failed.message);
+      setError(isMissingTable(failed) ? loadProblem('publishing months', failed, migration) : failed.message);
     } else {
       setNotice(done);
       setAsking(false);
@@ -164,10 +175,17 @@ function ReviewMonth({ start, end, label, standing, reload, navigation }: {
               busy={busy}
               disabled={loading || review.problems.length > 0 || rows.length === 0}
             />
-          ) : (
-            // 20261207220000: the database publishes only from an Admin.
-            <Text style={s.sub}>Only the Admin can publish a month.</Text>
+          ) : ask ? null : (
+            // 20261207220000: the database publishes only from an Admin; HR asks them (20261207240000).
+            <Button label="Ask the Admin to publish" busy={busy} onPress={() => run(() => supabase.rpc('ask_publish_kpi_month', { p_start: start, p_end: end }), 'Sent to the Admin.', ASKS_MIGRATION)} />
           )
+        ) : null}
+        {(standing.kind === 'open' || standing.kind === 'reopened') && ask ? (
+          <View style={s.asked}>
+            <Text style={s.askedText}>
+              {ask.asked_by_name ?? 'HR'} asked {isAdmin ? 'you' : 'the Admin'} to publish it, {formatDateTime(ask.asked_at, system)}.
+            </Text>
+          </View>
         ) : null}
         {published && month && !month.asked_at && !asking ? <Button kind="outline" label={isAdmin ? 'Reopen' : 'Ask to reopen'} onPress={() => setAsking(true)} /> : null}
 
