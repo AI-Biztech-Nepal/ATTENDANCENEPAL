@@ -18,7 +18,7 @@ import { useOwnKpis } from '@/lib/useOwnKpis';
 import { useFormSetup } from '@/lib/useFormSetup';
 import { isOwnColumn } from '@/lib/ownKpi';
 import { useConfirm } from '@/components/ConfirmDialog';
-import { AddKpiDialog, JobTitleList } from '@/components/kpi/RoleDialogs';
+import { AddKpiDialog, JobTitleList, moveTitlesHere } from '@/components/kpi/RoleDialogs';
 import { ENTRY_BOX, ENTRY_TH, Field, FormMessages } from '@/components/kpi/EntryParts';
 
 const CARD = 'min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm';
@@ -142,7 +142,10 @@ function RoleEditor({ role, isDefault, data, reload, kpis }: {
       id = made.data?.[0]?.id as string | undefined;
       if (!id) return why(made.error);
     } else if (metaChanged) {
+      const move = await moveTitlesHere(data.roles, id, titles);
+      if (move.error) return move.error;
       const put = await supabase.from('kpi_roles').update({ name: name.trim(), job_titles: titles }).eq('id', id).select('id');
+      if (!put.data?.length) await move.undo();
       if (put.error?.code === '23505') {
         setNameError('A role with this name already exists.');
         return 'Not saved.';
