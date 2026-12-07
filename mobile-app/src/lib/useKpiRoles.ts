@@ -93,11 +93,12 @@ export function useKpiTargets(employeeId: string, on: string): PersonTargets {
     let live = true;
     supabase.rpc('kpi_targets_for', { p_employee: employeeId, p_on: on }).then(({ data, error }) => {
       if (!live) return;
-      const row = (data as { role_id: string; role_name: string; items: PlanItem[] }[] | null)?.[0];
+      // role_id is null for someone in more than one role.
+      const row = (data as { role_id: string | null; role_name: string; items: PlanItem[] }[] | null)?.[0];
       const value = error
         ? { ...NONE, error: isMissingTable(error) ? '' : loadProblem('the targets', error, ROLES_MIGRATION) }
         : row
-          ? { roleId: row.role_id, roleName: row.role_name, items: row.items, error: '' }
+          ? { roleId: row.role_id ?? '', roleName: row.role_name, items: row.items, error: '' }
           : NONE;
       setDone({ key: `${employeeId}|${on}`, value });
     });

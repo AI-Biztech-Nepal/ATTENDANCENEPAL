@@ -47,8 +47,11 @@ export function jobTitles(people: Person[]): { title: string; count: number }[] 
     .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
 }
 
-/** The role (not the default) a job title is in. */
-export const roleWithTitle = (roles: KpiRole[], title: string) => roles.find(r => !r.is_default && r.job_titles.some(t => titleKey(t) === titleKey(title)));
+/** The roles (not the default) a job title is in: it can be in several. */
+export const rolesWithTitle = (roles: KpiRole[], title: string) => roles.filter(r => !r.is_default && r.job_titles.some(t => titleKey(t) === titleKey(title)));
+
+/** A role (not the default) a job title is in. */
+export const roleWithTitle = (roles: KpiRole[], title: string) => rolesWithTitle(roles, title)[0];
 
 /** The active people with one of these job titles, by name. */
 export function peopleWithTitles(titles: string[], people: Person[]): Person[] {
@@ -159,6 +162,21 @@ export const lowerIsBetter = (kpi: string) => !!FORM_KPIS[kpi]?.lower;
 export const isRunning = (kpi: string) => !!FORM_KPIS[kpi]?.running;
 /** Whether a line's target is a ceiling: by the KPI's nature, or as chosen for one of the company's own. */
 export const isAtMost = (item: PlanItem) => lowerIsBetter(item.kpi) || !!item.at_most;
+
+/**
+ * The plans of a person's roles (in role id order) as one list: each KPI once, where it first comes in. Of two lines for the
+ * same KPI the stricter target counts: any target over none, then the lowest "at most" or the highest "at least"; the
+ * first on a tie. The same rule as kpi_targets_for() in the database.
+ */
+export function mergeItems(lists: PlanItem[][]): PlanItem[] {
+  const strictness = (i: PlanItem) => (i.target == null ? Infinity : isAtMost(i) ? i.target : -i.target);
+  const kept = new Map<string, PlanItem>();
+  for (const item of lists.flat()) {
+    const had = kept.get(item.kpi);
+    if (!had || strictness(item) < strictness(had)) kept.set(item.kpi, item);
+  }
+  return [...kept.values()];
+}
 
 /** The company's KPI data setup and checklists, for the form KPIs. */
 export type FormChoices = { setup: FormSetup | null; checklists: Pick<Checklist, 'kind' | 'name' | 'once_per'>[] };

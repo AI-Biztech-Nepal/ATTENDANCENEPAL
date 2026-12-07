@@ -5,33 +5,13 @@ import { supabase } from '@/lib/supabase';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { monthDateRange, todayAnchor } from '@/lib/calendar';
 import { isMissingTable, loadProblem } from '@/lib/kpiLoad';
-import { ROLES_MIGRATION, ROLE_NAME_MAX, jobTitles, latestPlan, roleNameProblem, roleWithTitle, titleKey, type CatalogueKpi, type KpiPlan, type KpiRole, type Person } from '@/lib/kpiRoles';
+import { ROLES_MIGRATION, ROLE_NAME_MAX, jobTitles, latestPlan, roleNameProblem, rolesWithTitle, titleKey, type CatalogueKpi, type KpiPlan, type KpiRole, type Person } from '@/lib/kpiRoles';
 import ReportDialog from '@/components/kpi/ReportDialog';
 import { ENTRY_BOX, Field, FormMessages } from '@/components/kpi/EntryParts';
 
 const PRIMARY = 'min-h-[44px] rounded-[10px] bg-teal-700 px-6 text-sm font-extrabold text-white hover:bg-teal-800 disabled:opacity-60';
 
-/**
- * A job title is in one role only (the database refuses two). Takes the picked titles off every other role, so the role being
- * saved can have them. `undo` puts them back, for when that save then fails. `error`: what went wrong, or ''.
- */
-export async function moveTitlesHere(roles: KpiRole[], ownId: string, picked: string[]): Promise<{ error: string; undo: () => Promise<unknown> }> {
-  const keys = new Set(picked.map(titleKey));
-  const moved: KpiRole[] = [];
-  const undo = () => Promise.all(moved.map(r => supabase.from('kpi_roles').update({ job_titles: r.job_titles }).eq('id', r.id)));
-  for (const r of roles) {
-    if (r.id === ownId || !r.job_titles.some(t => keys.has(titleKey(t)))) continue;
-    const { data, error } = await supabase.from('kpi_roles').update({ job_titles: r.job_titles.filter(t => !keys.has(titleKey(t))) }).eq('id', r.id).select('id');
-    if (!data?.length) {
-      await undo();
-      return { error: error ? `Could not move the job titles from ${r.name}: ${error.message}` : 'Nothing was saved: only an admin can change roles.', undo };
-    }
-    moved.push(r);
-  }
-  return { error: '', undo };
-}
-
-/** The company's job titles as ticks. A title another role has says which; ticking it moves it to this role on saving. */
+/** The company's job titles as ticks. A title can be in several roles (its people get the KPIs of all); the others are named. */
 export function JobTitleList({ people, roles, ownId = '', picked, onChange }: {
   people: Person[];
   roles: KpiRole[];
@@ -50,10 +30,10 @@ export function JobTitleList({ people, roles, ownId = '', picked, onChange }: {
       <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-300 px-3 py-1">
         {titles.length === 0 && <p className="m-0 py-3 text-sm text-slate-600">No job titles yet. Add one to each employee on the Employees page.</p>}
         {titles.map(({ title, count }) => {
-          const taken = roleWithTitle(others, title);
+          const also = rolesWithTitle(others, title).map(r => r.name).join(', ');
           const on = picked.some(t => titleKey(t) === titleKey(title));
           return (
-            <label key={title} className={`flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm ${taken && !on ? 'text-slate-600' : 'font-medium text-ink'}`}>
+            <label key={title} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-ink">
               <input
                 type="checkbox"
                 checked={on}
@@ -61,9 +41,7 @@ export function JobTitleList({ people, roles, ownId = '', picked, onChange }: {
                 className="h-[18px] w-[18px] shrink-0 accent-teal-700"
               />
               <span className="min-w-0 flex-1 break-words">{title}</span>
-              <span className={`shrink-0 text-xs ${taken && on ? 'font-bold text-warning-text' : 'text-slate-600'}`}>
-                {taken ? (on ? `Moves from ${taken.name}` : `In ${taken.name}`) : `${count} ${count === 1 ? 'person' : 'people'}`}
-              </span>
+              <span className="shrink-0 text-xs text-slate-600">{also ? `${on ? 'Also in' : 'In'} ${also}` : `${count} ${count === 1 ? 'person' : 'people'}`}</span>
             </label>
           );
         })}
@@ -97,16 +75,9 @@ export function AddRoleDialog({ roles, plans, people, onClose, onAdded }: {
     setNameError(problem);
     if (problem) return;
     setSaving(true);
-    const move = await moveTitlesHere(roles, '', titles);
-    if (move.error) {
-      setSaving(false);
-      setError(move.error);
-      return;
-    }
     const made = await supabase.from('kpi_roles').insert({ name: name.trim(), job_titles: titles }).select('id');
     const id = made.data?.[0]?.id as string | undefined;
     if (made.error || !id) {
-      await move.undo();
       setSaving(false);
       if (made.error?.code === '23505') setNameError('A role with this name already exists.');
       else setError(!made.error ? 'Nothing was saved: only an admin can add a role.' : isMissingTable(made.error) ? loadProblem('the list of roles', made.error, ROLES_MIGRATION) : `Could not save: ${made.error.message}`);

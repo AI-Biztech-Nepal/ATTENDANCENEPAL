@@ -9,7 +9,7 @@ import { averageText, formWord, type FeedbackSummary } from './feedbackKpi';
 import { scoreText, type NpsSummary } from './npsKpi';
 import { PEERS_WAIT, PEER_MINIMUM, RELATION_OF_KPI, isColleagueKpi, reviewWord, type Roles } from './colleagueKpi';
 import { isOwnColumn, numberText, ownIdOf } from './ownKpi';
-import { FORM_KPIS, formDetail, formFigure, formKpiGroup, isAtMost, isFormKpi, kindOf, roleWithTitle, standing, targetText, type CatalogueKpi, type FormValue, type KpiPlan, type KpiRole, type PlanItem, type Standing } from './kpiRoles';
+import { FORM_KPIS, formDetail, formFigure, formKpiGroup, isAtMost, isFormKpi, kindOf, mergeItems, rolesWithTitle, standing, targetText, type CatalogueKpi, type FormValue, type KpiPlan, type KpiRole, type PlanItem, type Standing } from './kpiRoles';
 import { wordsFor, type KpiId, type KpiSettings } from './kpiSettings';
 
 export const MONTHS_MIGRATION = '20261201200000_kpi_months.sql';
@@ -67,11 +67,16 @@ export const lockedMonth = (months: KpiMonth[], day: string) => months.find(m =>
 // The figures of a month
 // ---------------------------------------------------------------------------
 
-/** The person's role by job title (else "Everyone else"), with the KPIs it had on the day. The same rule as the database's. */
+/** The person's roles by job title (else "Everyone else"), with the KPIs they had on the day, as one list. The same rule as
+ * the database's kpi_targets_for(). */
 export function roleOn(designation: string | null, roles: KpiRole[], plans: KpiPlan[], on: string): { name: string; items: PlanItem[] } {
-  const role = roleWithTitle(roles, designation ?? '') ?? roles.find(r => r.is_default);
-  const plan = role ? plans.filter(p => p.role_id === role.id && p.applies_from <= on).sort((a, b) => b.applies_from.localeCompare(a.applies_from))[0] : undefined;
-  return { name: role?.name ?? '', items: plan?.items ?? [] };
+  const titled = rolesWithTitle(roles, designation ?? '');
+  const mine = (titled.length ? titled : roles.filter(r => r.is_default)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const planOf = (id: string) => plans.filter(p => p.role_id === id && p.applies_from <= on).sort((a, b) => b.applies_from.localeCompare(a.applies_from))[0];
+  return {
+    name: mine.map(r => r.name).sort((a, b) => a.localeCompare(b)).join(', '),
+    items: mergeItems(mine.map(r => planOf(r.id)?.items ?? [])),
+  };
 }
 
 /** The KPIs a person's month lists: their role's (those the company still uses), else every one the company uses. The form

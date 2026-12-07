@@ -147,7 +147,7 @@ function EmployeeKpiBody({ report, onClose }: { report: ReportKind | null; onClo
               <div className="mt-0.5 text-[13px] text-slate-600">
                 KPI role: <b className="text-ink">{targets.roleName}</b>
                 {isAdmin && (
-                  <Link href={`/kpis/roles/${targets.roleId}`} className="ml-2 inline-block py-1 font-extrabold text-teal-700 underline">
+                  <Link href={targets.roleId ? `/kpis/roles/${targets.roleId}` : '/kpis/roles'} className="ml-2 inline-block py-1 font-extrabold text-teal-700 underline">
                     Change targets
                   </Link>
                 )}
