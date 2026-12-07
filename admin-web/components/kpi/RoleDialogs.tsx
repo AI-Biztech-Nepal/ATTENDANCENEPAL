@@ -33,15 +33,18 @@ export function JobTitleList({ people, roles, ownId = '', picked, onChange }: {
           const also = rolesWithTitle(others, title).map(r => r.name).join(', ');
           const on = picked.some(t => titleKey(t) === titleKey(title));
           return (
-            <label key={title} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm font-medium text-ink">
+            <label key={title} className="flex min-h-[44px] cursor-pointer items-center gap-2.5 py-1.5 text-sm font-medium text-ink">
               <input
                 type="checkbox"
                 checked={on}
                 onChange={() => onChange(on ? picked.filter(t => titleKey(t) !== titleKey(title)) : [...picked, title])}
                 className="h-[18px] w-[18px] shrink-0 accent-teal-700"
               />
-              <span className="min-w-0 flex-1 break-words">{title}</span>
-              <span className="shrink-0 text-xs text-slate-600">{also ? `${on ? 'Also in' : 'In'} ${also}` : `${count} ${count === 1 ? 'person' : 'people'}`}</span>
+              {/* Under the title, not beside it: a narrow column would squeeze the title to a letter a line. */}
+              <span className="min-w-0 flex-1 break-words">
+                {title}
+                <span className="block text-xs font-normal text-slate-600">{also ? `${on ? 'Also in' : 'In'} ${also}` : `${count} ${count === 1 ? 'person' : 'people'}`}</span>
+              </span>
             </label>
           );
         })}
