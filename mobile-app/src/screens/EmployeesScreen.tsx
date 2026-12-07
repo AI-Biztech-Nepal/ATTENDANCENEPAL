@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import type { Branch, Department, Employee, Gender, Profile, Shift } from '../types';
 import { resolveShift, formatShiftHours } from '../lib/shift';
 import { fetchAll } from '../lib/leaveBalance';
+import { fetchHrOwnEmployeeId } from '../lib/reviewAttendance';
 import { useCompanyName } from '../lib/useCompanyName';
 import { colors } from '../theme';
 import Badge from '../components/Badge';
@@ -107,6 +108,11 @@ export default function EmployeesScreen({ route, navigation }: any) {
   const [separations, setSeparations] = useState<Record<string, SettlementStatus>>({});
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // An HR's own row: the database refuses changes to their branch and exit.
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   function reload() {
     supabase
@@ -564,7 +570,7 @@ export default function EmployeesScreen({ route, navigation }: any) {
                   </Text>
                 </View>
 
-                <TouchableOpacity style={styles.gridItem} onPress={() => setBranchPickerFor(item)}>
+                <TouchableOpacity style={styles.gridItem} onPress={() => setBranchPickerFor(item)} disabled={item.id === ownId}>
                   <Text style={styles.gridLabel}>Branch</Text>
                   <View style={[styles.branchChip, !item.branch_id && styles.branchChipWarn]}>
                     <Text style={styles.branchChipText} numberOfLines={1}>
@@ -631,9 +637,11 @@ export default function EmployeesScreen({ route, navigation }: any) {
                   </TouchableOpacity>
                 )}
                 {item.status === 'active' ? (
-                  <TouchableOpacity style={[styles.actionTile, styles.actionWarning]} onPress={() => openResignModal(item)}>
-                    <Text style={[styles.actionText, { color: colors.warningText }]}>Resign</Text>
-                  </TouchableOpacity>
+                  item.id !== ownId && (
+                    <TouchableOpacity style={[styles.actionTile, styles.actionWarning]} onPress={() => openResignModal(item)}>
+                      <Text style={[styles.actionText, { color: colors.warningText }]}>Resign</Text>
+                    </TouchableOpacity>
+                  )
                 ) : (
                   <TouchableOpacity style={[styles.actionTile, styles.actionAccent]} onPress={() => handleRestore(item)}>
                     <Text style={[styles.actionText, { color: colors.accent }]}>Restore</Text>

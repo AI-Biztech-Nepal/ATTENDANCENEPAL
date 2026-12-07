@@ -35,6 +35,7 @@ import SeparationCard from '../components/hr/SeparationCard';
 import { EducationCard, ExperienceCard, TrainingCard } from '../components/hr/CvCards';
 import PerformanceCard from '../components/hr/PerformanceCard';
 import ConductCard from '../components/hr/ConductCard';
+import MyRecordsCards from '../components/employee/MyRecordsCards';
 import DocumentsCard from '../components/hr/DocumentsCard';
 
 // Every field on the form is held as a string. The first group are the columns this
@@ -869,12 +870,20 @@ export default function EmployeeDetailScreen({ route }: any) {
       </View>
 
       <View style={tab === 'records' ? undefined : styles.hidden}>
-        <HistoryCard employeeId={employee.id} joinedOn={employee.date_of_joining} reloadKey={historyVersion} />
+        {employee.id === ownId ? (
+          <MyRecordsCards employeeId={employee.id} joinedOn={employee.date_of_joining} />
+        ) : (
+          <HistoryCard employeeId={employee.id} joinedOn={employee.date_of_joining} reloadKey={historyVersion} />
+        )}
         <EducationCard employeeId={employee.id} />
         <TrainingCard employeeId={employee.id} />
         <ExperienceCard employee={employee} />
-        <PerformanceCard employeeId={employee.id} managerName={manager?.name ?? null} />
-        <ConductCard employeeId={employee.id} />
+        {employee.id !== ownId && (
+          <>
+            <PerformanceCard employeeId={employee.id} managerName={manager?.name ?? null} />
+            <ConductCard employeeId={employee.id} />
+          </>
+        )}
       </View>
 
       <View style={tab === 'docs' ? undefined : styles.hidden}>

@@ -17,6 +17,7 @@ import { resolveShift, formatShiftHours } from '@/lib/shift';
 import { usePageTitle } from '@/lib/pageTitle';
 import { useCompanyName } from '@/lib/companyName';
 import { fetchAll } from '@/lib/leaveBalance';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import { downloadExcel } from '@/components/TableExportBar';
 import type { SettlementStatus } from '@/lib/employeeSeparation';
 import {
@@ -137,6 +138,11 @@ function EmployeesView() {
   const [designationFilter, setDesignationFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  // An HR's own row: the database refuses changes to their branch, department, designation, biometric ID and exit.
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
   // Heads the list, and the Excel / PDF export.
   const companyName = useCompanyName();
   // Where each leaver (or person serving notice) stands on their final settlement.
@@ -1010,6 +1016,7 @@ function EmployeesView() {
     return (
       <button
         type="button"
+        disabled={emp.id === ownId}
         onClick={e => (open ? cancelEditFingerprint() : startEditFingerprint(emp, e.currentTarget))}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -1017,7 +1024,7 @@ function EmployeesView() {
         title={enrolled ? 'Enrolled on the device. Click to change or clear the ID.' : 'Not enrolled. Click to set an ID — use this if a device never reported an enrollment back.'}
         className={`inline-flex h-7 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-extrabold tabular-nums transition ${
           enrolled ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100' : 'border-dashed border-slate-400 bg-white text-slate-600 hover:bg-slate-50'
-        } ${open ? 'ring-[3px] ring-accent/30' : ''}`}
+        } ${open ? 'ring-[3px] ring-accent/30' : ''} disabled:cursor-not-allowed disabled:opacity-60`}
       >
         {enrolled ? <FingerprintIcon className="h-3.5 w-3.5 shrink-0" /> : <PlusIcon className="h-3.5 w-3.5 shrink-0" />}
         <span className="truncate">{enrolled ? emp.fingerprint_id : 'Not enrolled'}</span>
@@ -1490,6 +1497,7 @@ function EmployeesView() {
                     <dd>
                       <select
                         value={pendingBranch[emp.id] ?? (emp.branch_id ?? '')}
+                        disabled={emp.id === ownId}
                         onChange={e => setPendingBranch(p => ({ ...p, [emp.id]: e.target.value }))}
                         className={`w-full rounded-md border px-2 py-1 text-xs ${
                           (pendingBranch[emp.id] ?? emp.branch_id) ? 'border-slate-200 text-slate-600' : 'border-warning text-warning-text'
@@ -1509,6 +1517,7 @@ function EmployeesView() {
                     <dd>
                       <select
                         value={pendingDepartment[emp.id] ?? (emp.department ?? '')}
+                        disabled={emp.id === ownId}
                         onChange={e => setPendingDepartment(p => ({ ...p, [emp.id]: e.target.value }))}
                         className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600"
                       >
@@ -1531,6 +1540,7 @@ function EmployeesView() {
                         type="text"
                         placeholder="—"
                         value={pendingDesignation[emp.id] ?? (emp.designation ?? '')}
+                        disabled={emp.id === ownId}
                         onChange={e => setPendingDesignation(p => ({ ...p, [emp.id]: e.target.value }))}
                         className="w-full rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-600"
                       />
@@ -1544,7 +1554,7 @@ function EmployeesView() {
                   ) : (
                     <ActionTile icon={<KeyIcon className="h-4 w-4" />} label="Create login" tone="accent" onClick={() => openLoginModal(emp)} />
                   )}
-                  {emp.status === 'active' && (
+                  {emp.status === 'active' && emp.id !== ownId && (
                     <ActionTile
                       icon={<UserMinusIcon className="h-4 w-4" />}
                       label="Mark Resigned"
@@ -1692,6 +1702,7 @@ function EmployeesView() {
                     <td className="px-3 py-0">
                       <select
                         value={pendingBranch[emp.id] ?? (emp.branch_id ?? '')}
+                        disabled={emp.id === ownId}
                         onChange={e => setPendingBranch(p => ({ ...p, [emp.id]: e.target.value }))}
                         aria-label={`Branch of ${emp.name}`}
                         className={`h-8 w-full min-w-0 rounded-lg border bg-white px-2 text-xs font-semibold ${
@@ -1709,6 +1720,7 @@ function EmployeesView() {
                     <td className="px-3 py-0">
                       <select
                         value={pendingDepartment[emp.id] ?? (emp.department ?? '')}
+                        disabled={emp.id === ownId}
                         onChange={e => setPendingDepartment(p => ({ ...p, [emp.id]: e.target.value }))}
                         aria-label={`Department of ${emp.name}`}
                         className="h-8 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700"
@@ -1729,6 +1741,7 @@ function EmployeesView() {
                         type="text"
                         placeholder="—"
                         value={pendingDesignation[emp.id] ?? (emp.designation ?? '')}
+                        disabled={emp.id === ownId}
                         onChange={e => setPendingDesignation(p => ({ ...p, [emp.id]: e.target.value }))}
                         aria-label={`Designation of ${emp.name}`}
                         title={pendingDesignation[emp.id] ?? (emp.designation ?? '')}
@@ -1797,7 +1810,7 @@ function EmployeesView() {
                             </button>
                           )}
 
-                          {emp.status === 'active' && (
+                          {emp.status === 'active' && emp.id !== ownId && (
                             <button
                               type="button"
                               onClick={() => {

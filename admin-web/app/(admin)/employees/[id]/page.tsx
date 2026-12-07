@@ -17,6 +17,7 @@ import EmployeeHistory from '@/components/EmployeeHistory';
 import EmployeeSeparation from '@/components/EmployeeSeparation';
 import EmployeePerformance from '@/components/EmployeePerformance';
 import EmployeeConduct from '@/components/EmployeeConduct';
+import MyRecords from '@/components/employee/hris/MyRecords';
 import {
   AttentionCard,
   DocumentProgress,
@@ -1487,11 +1488,13 @@ export default function EmployeeCvPage() {
           <div hidden={tab !== 'records'}>
             <div className="flex flex-wrap items-start gap-x-5">
               <div className="min-w-0 flex-[2_1_520px]">
+      {employee.id === ownId ? <MyRecords employeeId={employee.id} joinedOn={employee.date_of_joining} /> : (<>
       <EmployeeHistory employeeId={employee.id} joinedOn={employee.date_of_joining} reloadKey={historyVersion} />
 
       <EmployeePerformance employeeId={employee.id} managerName={manager?.name ?? null} />
 
       <EmployeeConduct employeeId={employee.id} />
+      </>)}
               </div>
               <div className="min-w-0 flex-[1_1_320px]">
       <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4">
