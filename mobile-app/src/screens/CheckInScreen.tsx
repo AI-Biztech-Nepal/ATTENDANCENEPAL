@@ -211,7 +211,8 @@ export default function CheckInScreen({ navigation }: any) {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        setModal({ ...base, status: 'error', error: 'Location permission is required.' });
+        // Admin/HR check where a punch was made, so it is not sent without a location.
+        setModal({ ...base, status: 'error', error: 'Location is blocked for this app. Allow location in your settings, then tap Try again.' });
         return;
       }
       // maximumAge: in a browser Expo otherwise returns the first reading forever,

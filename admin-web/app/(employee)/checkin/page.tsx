@@ -425,7 +425,22 @@ export default function CheckInPage() {
         const found = await fetchZone(coords);
         setModal(m => (m ? { ...m, status: 'ready', coords, zone: found } : m));
       },
-      err => setModal(m => (m ? { ...m, status: 'error', error: err.message } : m)),
+      err =>
+        setModal(m =>
+          m
+            ? {
+                ...m,
+                status: 'error',
+                // Admin/HR check where a punch was made, so it is not sent without a location.
+                error:
+                  err.code === err.PERMISSION_DENIED
+                    ? 'Location is blocked for this site. Allow location in your browser settings, then tap Try again.'
+                    : err.code === err.TIMEOUT
+                      ? 'Your location took too long to find. Step near a window or outside, then tap Try again.'
+                      : err.message,
+              }
+            : m
+        ),
       { enableHighAccuracy: true, timeout: 15000 }
     );
   }
