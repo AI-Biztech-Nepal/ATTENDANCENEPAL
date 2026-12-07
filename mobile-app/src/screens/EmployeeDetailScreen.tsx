@@ -30,6 +30,7 @@ import DocumentRing from '../components/DocumentRing';
 import { Choice, CollapsibleCard, DateField, Field, InfoRow, LinkText, Notice, Sheet, SubHeading, confirmAsync } from '../components/hr/HrKit';
 import HistoryCard from '../components/hr/HistoryCard';
 import { STAFF_ROLES, staffRoleLabel, type StaffRole } from '../lib/staffRole';
+import { fetchHrOwnEmployeeId } from '../lib/reviewAttendance';
 import SeparationCard from '../components/hr/SeparationCard';
 import { EducationCard, ExperienceCard, TrainingCard } from '../components/hr/CvCards';
 import PerformanceCard from '../components/hr/PerformanceCard';
@@ -215,6 +216,12 @@ export default function EmployeeDetailScreen({ route }: any) {
   // Which section's sheet is open (null = none). `form` is the working copy the sheet edits;
   // while no sheet is open it is the same as `baseline` (what is saved).
   const [editing, setEditing] = useState<SectionId | null>(null);
+  // An HR's own staff record: they change only what My Profile offers; job, pay, roles and their exit are someone else's
+  // (20261207180000_own_record.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   /** Re-read the employee. The form is only reset when `resetForm` — a change made in one of
    * the cards below shouldn't throw away what is half typed above. */
@@ -492,7 +499,9 @@ export default function EmployeeDetailScreen({ route }: any) {
     return (
       <View style={styles.cardRight}>
         {missing > 0 && <Badge tone="warning">{`${missing} missing`}</Badge>}
-        <LinkText label="Edit" accessibilityLabel={`Edit ${SECTION_META[id].title}`} onPress={() => openSection(id)} />
+        {!(employeeId === ownId && (id === 'employment' || id === 'pay')) && (
+          <LinkText label="Edit" accessibilityLabel={`Edit ${SECTION_META[id].title}`} onPress={() => openSection(id)} />
+        )}
       </View>
     );
   };
@@ -673,13 +682,15 @@ export default function EmployeeDetailScreen({ route }: any) {
           {!!employee.is_outlet_manager && <Badge tone="neutral">Outlet manager</Badge>}
           {!!employee.staff_role && <Badge tone="neutral">{staffRoleLabel(employee.staff_role)}</Badge>}
         </View>
-        <View style={styles.actionRow}>
-          <ActionButton label={employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'} onPress={toggleOutletManager} />
-          {STAFF_ROLES.map(r => (
-            <ActionButton key={r.id} label={employee.staff_role === r.id ? `✓ ${r.label}` : `Make ${r.label.toLowerCase()}`} onPress={() => setStaffRole(r.id)} />
-          ))}
-        </View>
-        {!!employee.is_outlet_manager && branches.some(b => b.id !== employee.branch_id) && (
+        {employee.id !== ownId && (
+          <View style={styles.actionRow}>
+            <ActionButton label={employee.is_outlet_manager ? '✓ Outlet manager' : 'Make outlet manager'} onPress={toggleOutletManager} />
+            {STAFF_ROLES.map(r => (
+              <ActionButton key={r.id} label={employee.staff_role === r.id ? `✓ ${r.label}` : `Make ${r.label.toLowerCase()}`} onPress={() => setStaffRole(r.id)} />
+            ))}
+          </View>
+        )}
+        {!!employee.is_outlet_manager && employee.id !== ownId && branches.some(b => b.id !== employee.branch_id) && (
           <View accessibilityLabel="Further outlets this manager looks after" style={{ marginTop: 8 }}>
             <Text style={styles.meta}>Also looks after</Text>
             <View style={styles.actionRow}>
@@ -710,6 +721,7 @@ export default function EmployeeDetailScreen({ route }: any) {
           <Text style={styles.stripText}>
             <Text style={styles.stripStrong}>{contractLabel(contractNotice.daysLeft)}</Text> · {formatAdDate(contractNotice.endKey, system)}
           </Text>
+          {employee.id !== ownId && (
           <View style={styles.stripActions}>
             <TouchableOpacity
               style={styles.stripPrimary}
@@ -726,6 +738,7 @@ export default function EmployeeDetailScreen({ route }: any) {
               <Text style={styles.stripSecondaryText}>Start exit</Text>
             </TouchableOpacity>
           </View>
+          )}
         </View>
       )}
 
@@ -869,7 +882,11 @@ export default function EmployeeDetailScreen({ route }: any) {
       </View>
 
       <View style={tab === 'exit' ? undefined : styles.hidden}>
-        <SeparationCard employee={employee} onEmployeeChanged={() => reload(false)} defaultOpen />
+        {employee.id === ownId ? (
+          <Notice tone="warning">Someone else has to handle your exit.</Notice>
+        ) : (
+          <SeparationCard employee={employee} onEmployeeChanged={() => reload(false)} defaultOpen />
+        )}
       </View>
 
       <Modal visible={photoOpen && !!employee.profile_photo_url} transparent animationType="fade" onRequestClose={() => setPhotoOpen(false)}>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase, supabaseConfigured } from './supabase';
+import { fetchHrOwnEmployeeId } from './reviewAttendance';
 
 type Oldest = { created_at: string; leave_type?: string; start_date?: string; end_date?: string } | null;
 export type PendingQueue = { count: number; oldest: Oldest };
@@ -9,11 +10,15 @@ export type PendingApprovals = { gps: PendingQueue; corrections: PendingQueue; l
 
 const EMPTY: PendingQueue = { count: 0, oldest: null };
 
-async function loadQueue(table: string, columns: string): Promise<PendingQueue> {
-  const [{ count }, { data }] = await Promise.all([
-    supabase.from(table).select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-    supabase.from(table).select(columns).eq('status', 'pending').order('created_at', { ascending: true }).limit(1).maybeSingle(),
-  ]);
+/** An HR's own requests are left out: someone else has to decide them. */
+async function loadQueue(table: string, columns: string, ownId: string): Promise<PendingQueue> {
+  let counted = supabase.from(table).select('id', { count: 'exact', head: true }).eq('status', 'pending');
+  let oldest = supabase.from(table).select(columns).eq('status', 'pending');
+  if (ownId) {
+    counted = counted.neq('employee_id', ownId);
+    oldest = oldest.neq('employee_id', ownId);
+  }
+  const [{ count }, { data }] = await Promise.all([counted, oldest.order('created_at', { ascending: true }).limit(1).maybeSingle()]);
   return { count: count ?? 0, oldest: (data as Oldest) ?? null };
 }
 
@@ -28,12 +33,13 @@ export function usePendingApprovals(): PendingApprovals {
   useEffect(() => {
     if (!supabaseConfigured) return;
     let active = true;
+    const own = fetchHrOwnEmployeeId();
     const load = () =>
-      Promise.all([
-        loadQueue('attendance_gps_requests', 'created_at'),
-        loadQueue('attendance_correction_requests', 'created_at'),
-        loadQueue('leave_requests', 'created_at, leave_type, start_date, end_date'),
-      ]).then(([gps, corrections, leave]) => {
+      own.then(ownId => Promise.all([
+        loadQueue('attendance_gps_requests', 'created_at', ownId),
+        loadQueue('attendance_correction_requests', 'created_at', ownId),
+        loadQueue('leave_requests', 'created_at, leave_type, start_date, end_date', ownId),
+      ])).then(([gps, corrections, leave]) => {
         if (!active) return;
         setQueues({ gps, corrections, leave });
         setLoaded(true);

@@ -17,6 +17,7 @@ import {
 } from '@/lib/calendar';
 import { useCalendarSystem } from '@/lib/calendarSystem';
 import { fetchMyCompanyWeekOffConfig } from '@/lib/weekOff';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import {
   DEFAULT_PAYROLL_REPORT_COLUMNS,
   loadPayrollReportColumns,
@@ -70,6 +71,11 @@ export default function SalaryStructurePage() {
   const [editingCell, setEditingCell] = useState<{ id: string; field: 'salary' | 'allowance' } | null>(null);
   const [cellDraft, setCellDraft] = useState('');
   const [savingCell, setSavingCell] = useState(false);
+  // An HR's own staff record: someone else sets their pay (20261207180000_own_record.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
 
   // Monthly (default) vs per-day view. Per-day divides each monthly figure
   // by the number of days in the selected period's calendar month.
@@ -381,7 +387,7 @@ export default function SalaryStructurePage() {
       <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums text-slate-700">
         <span className="inline-flex items-center gap-1.5">
           <span className={value == null ? 'text-slate-300' : undefined}>{shown(value)}</span>
-          {!perDay && (
+          {!perDay && id !== ownId && (
             <button
               onClick={() => startEditCell(id, field, value)}
               title={field === 'salary' ? 'Edit basic salary' : 'Edit allowance'}

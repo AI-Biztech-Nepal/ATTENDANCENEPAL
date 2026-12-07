@@ -21,6 +21,7 @@ import {
 } from '../lib/shift';
 import { buildEmployeeDayRows } from '../lib/payrollDetail';
 import { fetchStaffSheetConfig } from '../lib/payrollFormat';
+import { fetchHrOwnEmployeeId } from '../lib/reviewAttendance';
 import {
   NO_LEAVE_POLICY,
   coveredDaysInRange,
@@ -92,6 +93,11 @@ export default function PayrollScreen({ navigation }: any) {
   const [pendingSalary, setPendingSalary] = useState<Record<string, string>>({});
   const [editingSalaryId, setEditingSalaryId] = useState<string | null>(null);
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
+  // An HR's own staff record: someone else sets their pay (20261207180000_own_record.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
   // Seeded from (and savable back to) the company's own saved default
   // (companies.ot_hours_per_day/ot_multiplier) rather than a hardcoded
   // 8h/1.5x, so a chosen OT policy actually sticks between sessions.
@@ -559,6 +565,8 @@ export default function PayrollScreen({ navigation }: any) {
                         </TouchableOpacity>
                       </View>
                     </View>
+                  ) : item.id === ownId ? (
+                    <Text style={styles.gridValue}>{item.salary != null ? item.salary.toLocaleString() : '—'}</Text>
                   ) : (
                     <TouchableOpacity onPress={() => setEditingSalaryId(item.id)}>
                       <Text style={styles.gridValue}>{item.salary != null ? item.salary.toLocaleString() : 'Set'}</Text>

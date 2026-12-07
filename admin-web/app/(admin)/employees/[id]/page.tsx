@@ -977,7 +977,7 @@ export default function EmployeeCvPage() {
       key: 'contract',
       title: contractLabel(contractNotice.daysLeft),
       detail: formatAdDate(contractNotice.endKey, system),
-      action: { label: 'Renew', onClick: () => openSection('employment') },
+      action: employee.id === ownId ? undefined : { label: 'Renew', onClick: () => openSection('employment') },
     });
   }
   if (missingDocs && missingDocs.length > 0) {
@@ -1245,7 +1245,7 @@ export default function EmployeeCvPage() {
               {employee.staff_role && <Badge tone="neutral">{staffRoleLabel(employee.staff_role)}</Badge>}
             </h1>
             <p className="mt-1.5 text-[15px] font-bold text-slate-700">{[employee.designation, employee.department, branch?.name].filter(Boolean).join(' · ') || '—'}</p>
-            {employee.is_outlet_manager && branches.some(b => b.id !== employee.branch_id) && (
+            {employee.is_outlet_manager && employee.id !== ownId && branches.some(b => b.id !== employee.branch_id) && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Further outlets this manager looks after">
                 <span className="text-xs font-bold text-slate-600">Also looks after</span>
                 {branches
@@ -1294,6 +1294,7 @@ export default function EmployeeCvPage() {
               {generatingPdf ? 'Generating…' : '⬇ CV PDF'}
             </button>
             {employee.id !== ownId && (
+              <>
               <button
                 type="button"
                 onClick={handleToggleExempt}
@@ -1304,7 +1305,6 @@ export default function EmployeeCvPage() {
               >
                 {employee.attendance_exempt ? '✓ Excused from Attendance' : 'Excuse from Attendance'}
               </button>
-            )}
             <button
               type="button"
               onClick={handleToggleOutletManager}
@@ -1335,6 +1335,8 @@ export default function EmployeeCvPage() {
                 {employee.staff_role === r.id ? `✓ ${r.label}` : `Make ${r.label.toLowerCase()}`}
               </button>
             ))}
+              </>
+            )}
           </div>
         </div>
         <dl className="mt-5 grid gap-x-5 gap-y-4 border-t border-slate-200 pt-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
@@ -1364,12 +1366,16 @@ export default function EmployeeCvPage() {
                 <strong className="font-extrabold">{contractLabel(contractNotice.daysLeft)}</strong> — {formatAdDate(contractNotice.endKey, system)}. Renew it, or start the exit if the person is
                 leaving.
               </span>
-              <button type="button" onClick={() => openSection('employment')} className="h-9 rounded-lg bg-[#8a4b06] px-3.5 text-[13px] font-extrabold text-white hover:opacity-90">
-                Renew contract
-              </button>
-              <button type="button" onClick={() => setTab('exit')} className="h-9 rounded-lg border border-amber-400 px-3.5 text-[13px] font-extrabold text-warning-text hover:bg-white/50">
-                Start exit
-              </button>
+              {employee.id !== ownId && (
+                <>
+                  <button type="button" onClick={() => openSection('employment')} className="h-9 rounded-lg bg-[#8a4b06] px-3.5 text-[13px] font-extrabold text-white hover:opacity-90">
+                    Renew contract
+                  </button>
+                  <button type="button" onClick={() => setTab('exit')} className="h-9 rounded-lg border border-amber-400 px-3.5 text-[13px] font-extrabold text-warning-text hover:bg-white/50">
+                    Start exit
+                  </button>
+                </>
+              )}
             </div>
           )}
 
@@ -1378,7 +1384,7 @@ export default function EmployeeCvPage() {
           <div hidden={tab !== 'overview'}>
             <div className="flex flex-wrap items-start gap-5">
               <div className="flex min-w-0 flex-[2_1_520px] flex-col gap-5">
-              <ProfileCard title="Employment" action="Edit" onAction={() => openSection('employment')}>
+              <ProfileCard title="Employment" action={employee.id === ownId ? undefined : 'Edit'} onAction={() => openSection('employment')}>
                 <FactGrid>
                   <Fact label="Company">{companyName}</Fact>
                   <Fact label="Employee code">{employee.employee_code}</Fact>
@@ -1452,7 +1458,7 @@ export default function EmployeeCvPage() {
                 </FactGrid>
               </ProfileCard>
 
-              <ProfileCard title="Payroll & statutory" action="Edit" onAction={() => openSection('payroll')}>
+              <ProfileCard title="Payroll & statutory" action={employee.id === ownId ? undefined : 'Edit'} onAction={() => openSection('payroll')}>
                 <FactGrid>
                   <Fact label="PAN No.">{employee.pan_no}</Fact>
                   <Fact label="SSF No.">{employee.ssf_no}</Fact>
@@ -1621,7 +1627,11 @@ export default function EmployeeCvPage() {
           </div>
 
           <div hidden={tab !== 'exit'}>
-      <EmployeeSeparation employee={employee} onEmployeeChanged={reload} />
+      {employee.id === ownId ? (
+        <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm font-semibold text-slate-600">Someone else has to handle your exit.</p>
+      ) : (
+        <EmployeeSeparation employee={employee} onEmployeeChanged={reload} />
+      )}
           </div>
         </>
 

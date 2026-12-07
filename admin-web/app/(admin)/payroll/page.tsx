@@ -46,6 +46,7 @@ import {
   punchRange,
 } from '@/lib/shift';
 import { fetchMyCompanyWeekOffConfig, leaveDatesByEmployee, weekOffDatesByGender } from '@/lib/weekOff';
+import { fetchHrOwnEmployeeId } from '@/lib/reviewAttendance';
 import {
   DEFAULT_PAYROLL_REPORT_COLUMNS,
   loadPayrollReportColumns,
@@ -86,6 +87,11 @@ export default function PayrollPage() {
   const [pendingSalary, setPendingSalary] = useState<Record<string, string>>({});
   const [savingRowId, setSavingRowId] = useState<string | null>(null);
   const [editingSalaryId, setEditingSalaryId] = useState<string | null>(null);
+  // An HR's own staff record: someone else sets their pay (20261207180000_own_record.sql).
+  const [ownId, setOwnId] = useState('');
+  useEffect(() => {
+    fetchHrOwnEmployeeId().then(setOwnId);
+  }, []);
   // Overtime pay is derived from the monthly Salary against an assumed
   // standard workday — both editable per-view here, seeded from (and
   // savable back to) the company's own saved default (companies.
@@ -827,9 +833,11 @@ export default function PayrollPage() {
     ) : (
       <div className="flex items-center gap-2">
         <span className="text-ink">{row.salary != null ? row.salary.toLocaleString() : '—'}</span>
-        <button onClick={() => setEditingSalaryId(row.id)} title="Edit salary" className="text-slate-400 hover:text-accent print:hidden">
-          <EditIcon className="h-3.5 w-3.5" />
-        </button>
+        {row.id !== ownId && (
+          <button onClick={() => setEditingSalaryId(row.id)} title="Edit salary" className="text-slate-400 hover:text-accent print:hidden">
+            <EditIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
     );
   }
