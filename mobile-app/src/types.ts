@@ -294,14 +294,13 @@ export type CorrectionRequest = {
 
 /** From my_attendance_zone(): a row only when this person's branch has a saved
  * location, so a punch inside radius_m is approved automatically. distance_m is
- * null until a location is sent. blocks_outside: a punch outside is refused,
- * otherwise it waits for Admin/HR. */
+ * null until a location is sent. A punch outside is never refused: it waits
+ * for Admin/HR. */
 export type AttendanceZone = {
   branch_name: string;
   radius_m: number;
   distance_m: number | null;
   inside: boolean;
-  blocks_outside: boolean;
 };
 
 export type AttendanceGpsRequest = {

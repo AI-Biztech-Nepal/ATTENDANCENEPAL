@@ -269,12 +269,9 @@ export default function CheckInScreen({ navigation }: any) {
     }
   }
 
-  /** Set when the open punch is outside the branch range. Where the company refuses it (outsideZone) it cannot be sent;
-   * otherwise (outsideReview) it is sent and waits for Admin/HR. */
-  const outsideAny = modal?.status === 'ready' && modal.zone && !modal.zone.inside ? modal.zone : null;
-  const outsideZone = outsideAny?.blocks_outside ? outsideAny : null;
-  const outsideReview = outsideAny && !outsideAny.blocks_outside ? outsideAny : null;
-  const confirmDisabled = modal?.status !== 'ready' || !!outsideZone || busy;
+  /** Set when the open punch is outside the branch range: it is still sent, and waits for Admin/HR (20261207260000). */
+  const outsideReview = modal?.status === 'ready' && modal.zone && !modal.zone.inside ? modal.zone : null;
+  const confirmDisabled = modal?.status !== 'ready' || busy;
 
   return (
     <View style={styles.container}>
@@ -329,7 +326,7 @@ export default function CheckInScreen({ navigation }: any) {
                   <PinIcon size={14} color={colors.slate500} />
                   <Text style={styles.gpsNoteText}>
                     {zone
-                      ? `Approved automatically within ${zone.radius_m} m of ${zone.branch_name}${zone.blocks_outside ? '' : ' · otherwise approved by Admin/HR'}`
+                      ? `Approved automatically within ${zone.radius_m} m of ${zone.branch_name} · otherwise approved by Admin/HR`
                       : 'Uses your GPS location · approved by Admin/HR'}
                   </Text>
                 </View>
@@ -442,7 +439,7 @@ export default function CheckInScreen({ navigation }: any) {
             <Text style={styles.modalTitle}>Confirm {modal ? punchTypeLabel(modal.punchType) : ''}</Text>
             <Text style={styles.modalSub}>{modal ? formatDateTime(modal.punchTime, system) : ''}</Text>
             {modal?.status === 'locating' && <Text style={styles.modalStatus}>📍 Getting your location…</Text>}
-            {modal?.status === 'ready' && !outsideAny && (
+            {modal?.status === 'ready' && !outsideReview && (
               <Text style={[styles.modalStatus, { color: colors.goodText }]}>📍 {modal.zone ? "You're inside the attendance zone" : 'Location confirmed'}</Text>
             )}
             {outsideReview && (
@@ -454,21 +451,6 @@ export default function CheckInScreen({ navigation }: any) {
                 </Text>
                 <TouchableOpacity onPress={retryLocate}>
                   <Text style={styles.zoneReviewRetry}>Try again</Text>
-                </TouchableOpacity>
-              </View>
-            )}
-            {outsideZone && (
-              <View style={styles.zoneWarning} accessibilityRole="alert">
-                <Text style={styles.zoneTitle}>📍 You're outside the attendance approval zone</Text>
-                <Text style={styles.zoneText}>
-                  You're about {formatDistance(outsideZone.distance_m ?? 0)} from {outsideZone.branch_name}. Attendance can be recorded only within {outsideZone.radius_m} m. Move closer and try
-                  again.
-                </Text>
-                {(modal?.coords?.accuracy ?? 0) > outsideZone.radius_m && (
-                  <Text style={styles.zoneText}>Your location signal is weak (±{Math.round(modal!.coords!.accuracy!)} m). Step near a window or outside, then try again.</Text>
-                )}
-                <TouchableOpacity onPress={retryLocate}>
-                  <Text style={styles.zoneRetry}>Try again</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -539,10 +521,6 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.5 },
   gpsNote: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
   gpsNoteText: { fontSize: 12, fontWeight: '600', color: colors.slate500, flexShrink: 1 },
-  zoneWarning: { backgroundColor: colors.criticalBg, borderRadius: 10, padding: 12, marginBottom: 12, gap: 6 },
-  zoneTitle: { fontSize: 13, fontWeight: '800', color: colors.criticalText },
-  zoneText: { fontSize: 13, lineHeight: 19, color: colors.criticalText },
-  zoneRetry: { fontSize: 12, fontWeight: '800', color: colors.criticalText, textDecorationLine: 'underline' },
   zoneReview: { backgroundColor: colors.warningBg, borderRadius: 10, padding: 12, marginBottom: 12, gap: 6 },
   zoneReviewTitle: { fontSize: 13, fontWeight: '800', color: colors.warningText },
   zoneReviewText: { fontSize: 13, lineHeight: 19, color: colors.warningText },
