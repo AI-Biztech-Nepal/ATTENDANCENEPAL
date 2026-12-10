@@ -76,8 +76,8 @@ jobs:
         run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_SUPABASE_URL: https://api.attendance-nepal.com
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.AIBIZ_SUPABASE_ANON_KEY }}
 
       # Signs with the same debug keystore every local build this session
       # used, so this release can update those existing installs in place
@@ -90,13 +90,12 @@ jobs:
         working-directory: mobile-app/android
         run: ./gradlew assembleRelease
         env:
-          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
-          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_SUPABASE_URL: https://api.attendance-nepal.com
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.AIBIZ_SUPABASE_ANON_KEY }}
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+      # A trial build: kept as a download on this run only, not offered to anyone's phone
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: v${{ steps.version.outputs.code }}
-          name: v${{ steps.version.outputs.code }}
-          files: mobile-app/android/app/build/outputs/apk/release/app-release.apk
-          make_latest: true
+          name: attendance-aibiztech-apk
+          path: mobile-app/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

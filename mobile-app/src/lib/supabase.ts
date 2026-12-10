@@ -9,7 +9,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY — copy .env.example to .env');
 }
 
+// AIBIZTECH's database keeps Attendance in its own schema
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  db: { schema: 'attendance' as 'public' },
   auth: {
     storage: AsyncStorage,
     autoRefreshToken: true,
