@@ -270,23 +270,29 @@ function minutesBetween(a: AttendanceLog, b: AttendanceLog): number {
   return (new Date(b.punch_time).getTime() - new Date(a.punch_time).getTime()) / 60000;
 }
 
+type Pairing = { pairs: [AttendanceLog, AttendanceLog][]; unpaired: boolean };
+
 /** Pairs genuine '0' (open) / '1' (close) punches. A '0' with no open pair
  * starts one; a '1' closes whatever's open and is otherwise ignored — so an
  * unmatched extra check-in (forgot to punch out, then punched in again)
  * simply never closes and contributes nothing, rather than being paired with
  * whatever comes next regardless of its type. */
-function pairByType(sorted: AttendanceLog[]): number {
-  let total = 0;
+function pairByType(sorted: AttendanceLog[]): Pairing {
+  const pairs: [AttendanceLog, AttendanceLog][] = [];
+  let unpaired = false;
   let openIn: AttendanceLog | null = null;
   for (const p of sorted) {
     if (p.punch_type === '0') {
       if (!openIn) openIn = p;
+      else unpaired = true;
     } else if (openIn) {
-      total += minutesBetween(openIn, p);
+      pairs.push([openIn, p]);
       openIn = null;
+    } else {
+      unpaired = true;
     }
   }
-  return Math.round(total);
+  return { pairs, unpaired: unpaired || !!openIn };
 }
 
 /** The device doesn't distinguish check-in from check-out at all (every
@@ -296,16 +302,39 @@ function pairByType(sorted: AttendanceLog[]): number {
  * pairs); an ODD count has an unmatched middle punch with no way to tell
  * whether it's a mis-tap or a break with no recorded return, so it falls back
  * to the plain first-to-last span instead of guessing. */
-function pairByPosition(sorted: AttendanceLog[]): number {
-  if (sorted.length < 2) return 0;
+function pairByPosition(sorted: AttendanceLog[]): Pairing {
+  if (sorted.length < 2) return { pairs: [], unpaired: sorted.length === 1 };
   if (sorted.length % 2 !== 0) {
-    return Math.round(minutesBetween(sorted[0], sorted[sorted.length - 1]));
+    return { pairs: [[sorted[0], sorted[sorted.length - 1]]], unpaired: true };
   }
-  let total = 0;
-  for (let i = 0; i + 1 < sorted.length; i += 2) {
-    total += minutesBetween(sorted[i], sorted[i + 1]);
-  }
-  return Math.round(total);
+  const pairs: [AttendanceLog, AttendanceLog][] = [];
+  for (let i = 0; i + 1 < sorted.length; i += 2) pairs.push([sorted[i], sorted[i + 1]]);
+  return { pairs, unpaired: false };
+}
+
+function pairDay(logs: AttendanceLog[]): Pairing & { sorted: AttendanceLog[] } {
+  const sorted = dedupedInOutPunches(logs);
+  const hasRealCheckout = sorted.some(l => l.punch_type === '1');
+  return { sorted, ...(hasRealCheckout ? pairByType(sorted) : pairByPosition(sorted)) };
+}
+
+export type DayBreaks = {
+  /** Time away between one worked pair and the next, in time order. */
+  breaks: { from: string; to: string }[];
+  breakMinutes: number;
+  /** A punch with no partner — the day's hours could not be paired cleanly. */
+  unpaired: boolean;
+  /** Every punch the pairing looked at, in time order. */
+  punches: string[];
+};
+
+/** The breaks inside one day: the gaps between the worked pairs that
+ * pairedWorkedMinutes() sums, so the two always agree. */
+export function dayBreaks(logs: AttendanceLog[]): DayBreaks {
+  const { sorted, pairs, unpaired } = pairDay(logs);
+  const breaks = pairs.slice(1).map(([inPunch], i) => ({ from: pairs[i][1].punch_time, to: inPunch.punch_time }));
+  const breakMinutes = pairs.slice(1).reduce((sum, [inPunch], i) => sum + Math.round(minutesBetween(pairs[i][1], inPunch)), 0);
+  return { breaks, breakMinutes, unpaired, punches: sorted.map(l => l.punch_time) };
 }
 
 /** Worked minutes for one day, summed across every check-in/check-out PAIR
@@ -323,9 +352,7 @@ function pairByPosition(sorted: AttendanceLog[]): number {
  * (every punch typed the same, e.g. Chiyapur's terminal), since otherwise
  * every such day would silently keep counting its break as worked time. */
 export function pairedWorkedMinutes(logs: AttendanceLog[]): number {
-  const sorted = dedupedInOutPunches(logs);
-  const hasRealCheckout = sorted.some(l => l.punch_type === '1');
-  return hasRealCheckout ? pairByType(sorted) : pairByPosition(sorted);
+  return Math.round(pairDay(logs).pairs.reduce((total, [a, b]) => total + minutesBetween(a, b), 0));
 }
 
 /** One calendar day's punches -> attendance state for that day. */

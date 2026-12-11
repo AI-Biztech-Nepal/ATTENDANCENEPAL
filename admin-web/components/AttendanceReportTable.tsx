@@ -17,6 +17,7 @@ import {
   withoutSupersededSummaries,
   buildWeeklyPatternByEmployee,
   computeDayStatusForResolvedShift,
+  dayBreaks,
   edgePunctuality,
   formatHoursMinutes,
   isWeekOff,
@@ -60,6 +61,15 @@ type Row = {
   shiftTime: string | null;
   checkIn: string | null;
   checkOut: string | null;
+  /** Breaks between the day's punch pairs (lib/shift.ts dayBreaks), the gaps
+   * Work hours already leaves out. */
+  breaks: { from: string; to: string }[];
+  breakMinutes: number;
+  /** A past day with both ends punched but a punch in between that has no
+   * partner — e.g. out for lunch, never punched back in. */
+  missingPunch: boolean;
+  /** The day's punch times, shown with a missing punch. */
+  punches: string[];
   /** The device a manually-corrected day is explicitly attributed to
    * (payroll_summaries.device_id) — null for an ordinary punch-derived day,
    * where `device` above is read live off attendance_logs instead. Carried
@@ -102,6 +112,10 @@ type PendingChange =
       error?: string;
     }
   | { kind: 'delete'; row: Row; reason: string; error?: string };
+
+/** A day with no break to show: no punches, a hand-corrected day (one pair by
+ * definition), or a staged correction. */
+const NO_BREAK = { breaks: [], breakMinutes: 0, missingPunch: false, punches: [] } satisfies Pick<Row, 'breaks' | 'breakMinutes' | 'missingPunch' | 'punches'>;
 
 /** "Corrected by …: reason" under a row's Device value. */
 function RowNote({ note }: { note?: string }) {
@@ -195,6 +209,7 @@ function previewRow(r: Row, change: PendingChange, deviceName: string | null): R
   if (change.kind === 'delete') {
     return {
       ...r,
+      ...NO_BREAK,
       checkIn: null,
       checkOut: null,
       hours: 0,
@@ -216,6 +231,7 @@ function previewRow(r: Row, change: PendingChange, deviceName: string | null): R
   const exempt = r.attendanceExempt;
   return {
     ...r,
+    ...NO_BREAK,
     checkIn: change.inTs,
     checkOut: change.outTs,
     hours: live.totalMinutes / 60,
@@ -274,6 +290,31 @@ function CheckOutCell({ row }: { row: Row }) {
         ? 'font-medium text-info-text print:text-ink'
         : 'text-slate-600 print:text-ink';
   return <span className={timeClass}>{fmtPunch(row.checkOut)}</span>;
+}
+
+/** The Break cell, between Check-In and Check-Out so a day reads in time
+ * order: total time away, then each break's times under it. A missing punch
+ * shows every punch of the day instead, so HR can see which one is missing. */
+function BreakCell({ row }: { row: Row }) {
+  if (row.missingPunch) {
+    return (
+      <span className="flex flex-col leading-tight">
+        <span className="whitespace-nowrap font-medium text-warning-text print:text-ink">Missing punch</span>
+        <span className="whitespace-nowrap text-[10px] text-slate-500 print:text-ink">{row.punches.map(fmtPunch).join(' · ')}</span>
+      </span>
+    );
+  }
+  if (row.breaks.length === 0) return <span className="text-slate-300 print:text-ink">—</span>;
+  return (
+    <span className="flex flex-col leading-tight">
+      <span className="whitespace-nowrap text-slate-600 print:text-ink">{formatHoursMinutes(row.breakMinutes)}</span>
+      {row.breaks.map(b => (
+        <span key={b.from} className="whitespace-nowrap text-[10px] text-slate-400 print:text-ink">
+          {fmtPunch(b.from)}–{fmtPunch(b.to)}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** Both ends of the day's punctuality in one column: how far the arrival
@@ -387,6 +428,7 @@ function EmployeeRangeModal({
                   <th className={th}>Day</th>
                   <th className={th}>Shift</th>
                   <th className={th}>Check-in</th>
+                  <th className={th}>Break</th>
                   <th className={th}>Check-out</th>
                   <th className={th}>Late/Early</th>
                   <th className={th}>Work hours</th>
@@ -408,6 +450,9 @@ function EmployeeRangeModal({
                     </td>
                     <td className={td}>
                       <CheckInCell row={r} />
+                    </td>
+                    <td className={td}>
+                      <BreakCell row={r} />
                     </td>
                     <td className={td}>
                       <CheckOutCell row={r} />
@@ -731,7 +776,18 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
         const shiftTime = shiftStart && shiftEnd ? `${shiftStart}–${shiftEnd}` : null;
         const shiftLabel = shiftTime ? `${shiftName} (${shiftTime})` : shiftName;
         const note = summary?.manually_corrected ? dayNote(deleted, dayNotes.get(`${emp.id}-${day}`)) : undefined;
-        const rowBase = { employeeId: emp.id, shiftStart, shiftEnd, resolvedShift: resolved, attendanceExempt: !!emp.attendance_exempt, note };
+        // A hand-corrected day is the one pair the admin typed, whatever punches it had.
+        const dayBreak = summary?.manually_corrected || dayLogs.length === 0 ? null : dayBreaks(dayLogs);
+        const breakFields = dayBreak
+          ? {
+              breaks: dayBreak.breaks,
+              breakMinutes: dayBreak.breakMinutes,
+              // Today is still going: an unpaired punch is just someone out right now.
+              missingPunch: dayBreak.unpaired && dayBreak.punches.length > 1 && day < today,
+              punches: dayBreak.punches,
+            }
+          : NO_BREAK;
+        const rowBase = { employeeId: emp.id, shiftStart, shiftEnd, resolvedShift: resolved, attendanceExempt: !!emp.attendance_exempt, note, ...breakFields };
 
         // Early-arrival / late-departure aren't stored on the summary row —
         // derive them live from check_in/check_out against the shift.
@@ -888,7 +944,8 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
     const overtimeHours = shownRows.reduce((sum, r) => sum + r.overtime, 0);
     const presentDays = shownRows.filter(r => r.checkIn).length;
     const absentDays = shownRows.filter(r => r.status === 'Absent').length;
-    return { workHours, overtimeHours, presentDays, absentDays };
+    const breakMinutes = shownRows.reduce((sum, r) => sum + r.breakMinutes, 0);
+    return { workHours, overtimeHours, presentDays, absentDays, breakMinutes };
   }, [shownRows]);
 
   // In Correction mode two kinds of past day are correctable:
@@ -926,7 +983,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
    * toward the badge: counting every absence would bury the real gaps. */
   function missedPunch(r: Row): boolean {
     const b = blankPunch(r);
-    return b === 'in' || b === 'out';
+    return b === 'in' || b === 'out' || (r.missingPunch && correctable(r));
   }
 
   const incompleteCount = useMemo(() => shownRows.filter(missedPunch).length, [shownRows, reportToday, ownId]);
@@ -1235,6 +1292,8 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       'Employee',
       'Shift',
       'Check-In',
+      'Break',
+      'Break (min)',
       'Check-Out',
       'Late In (min)',
       'Early In (min)',
@@ -1253,6 +1312,10 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
       r.employeeName,
       r.shiftLabel,
       r.checkIn ? new Date(r.checkIn).toLocaleTimeString([], { hour12: false }) : '',
+      r.missingPunch
+        ? `Missing punch (${r.punches.map(fmtPunch).join(' ')})`
+        : r.breaks.map(b => `${fmtPunch(b.from)}-${fmtPunch(b.to)}`).join(', '),
+      r.breakMinutes || '',
       r.checkOut ? new Date(r.checkOut).toLocaleTimeString([], { hour12: false }) : '',
       r.lateMinutes || '',
       r.earlyArrivalMinutes || '',
@@ -1505,6 +1568,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
               <th className="whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Employee</th>
               <th className="w-px whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Shift</th>
               <th className="w-px whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Check-In</th>
+              <th className="w-px whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Break</th>
               <th className="w-px whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Check-Out</th>
               <th className="w-px whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Late/Early</th>
               <th className="whitespace-nowrap px-2.5 py-1.5 font-bold print:px-1 print:py-1 text-left">Work Hours</th>
@@ -1600,6 +1664,9 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
                   )}
                   {change && fmtPunch(saved.checkIn) !== fmtPunch(r.checkIn) && <WasValue>{fmtPunch(saved.checkIn)}</WasValue>}
                 </td>
+                <td className="w-px whitespace-nowrap px-2.5 py-1.5 text-left print:px-2 print:py-1 print:text-ink">
+                  <BreakCell row={r} />
+                </td>
                 <td className="w-px whitespace-nowrap px-2.5 py-1.5 text-slate-600 text-left print:px-2 print:py-1 print:text-ink">
                   {!canFix ? (
                     <CheckOutCell row={r} />
@@ -1656,7 +1723,7 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
             })}
             {(loading || recalculating || rows.length === 0) && (
               <tr>
-                <td colSpan={13} className="px-4 py-6 text-center text-slate-400">
+                <td colSpan={14} className="px-4 py-6 text-center text-slate-400">
                   {loading
                     ? 'Loading…'
                     : recalculating
@@ -1675,6 +1742,9 @@ export default function AttendanceReportTable({ initialEmployeeId }: { initialEm
                   Total
                 </td>
                 <td className="print:border print:border-slate-400" />
+                <td className="whitespace-nowrap px-2.5 py-1.5 text-left print:border print:border-slate-400 print:px-2">
+                  {totals.breakMinutes > 0 && formatHoursMinutes(totals.breakMinutes)}
+                </td>
                 <td className="print:border print:border-slate-400" />
                 <td className="print:border print:border-slate-400" />
                 <td className="whitespace-nowrap px-2.5 py-1.5 text-left print:px-2">{fmtHrs(totals.workHours)}</td>
