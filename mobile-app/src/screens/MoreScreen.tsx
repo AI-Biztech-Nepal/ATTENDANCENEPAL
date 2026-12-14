@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-nati
 import { supabase } from '../lib/supabase';
 import { signOutAndUnregisterPush } from '../lib/pushNotifications';
 import { useAuth } from '../lib/AuthContext';
+import { usePending } from '../lib/pending';
 import { useFormSetup } from '../lib/useFormSetup';
 import { colors } from '../theme';
 import {
@@ -42,6 +43,7 @@ const SETUP_TILES: Tile[] = [
 
 export default function MoreScreen({ navigation }: any) {
   const { profile } = useAuth();
+  const { total: pendingTasks } = usePending();
   // The typed-in forms a company has switched on, under their own names.
   const { setup } = useFormSetup();
   const entryTiles: Tile[] = [
@@ -74,6 +76,7 @@ export default function MoreScreen({ navigation }: any) {
                 <View style={styles.tileIcon}>
                   <Icon size={18} color={colors.accent} />
                 </View>
+                {t.screen === 'Tasks' && pendingTasks ? <Text style={styles.red}>{pendingTasks}</Text> : null}
                 <Text style={styles.tileLabel} numberOfLines={2}>
                   {label}
                 </Text>
@@ -111,6 +114,7 @@ export default function MoreScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.slate100 },
   body: { paddingHorizontal: 16 },
+  red: { position: 'absolute', top: 4, right: 4, minWidth: 20, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.criticalText, color: colors.white, fontSize: 11, fontWeight: '800', textAlign: 'center', paddingHorizontal: 5, paddingVertical: 2 },
   groupTitle: {
     marginTop: 18,
     marginBottom: 8,

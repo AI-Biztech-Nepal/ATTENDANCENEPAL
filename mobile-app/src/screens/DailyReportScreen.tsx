@@ -7,6 +7,7 @@ import { formatAdDate } from '../lib/calendar';
 import { useCalendarSystem } from '../lib/CalendarSystemContext';
 import { nepalDateKey } from '../lib/shift';
 import { DUTIES, dutiesFor, readAnswers } from '../lib/dailyReport';
+import { usePending } from '../lib/pending';
 
 type Org = { id: string; org_role: string; services: Record<string, string | undefined> };
 type Report = { user_id: string; answers: Record<string, string> };
@@ -17,7 +18,7 @@ const core = () => supabase.schema('core' as never);
 const dayBefore = (key: string, days: number) => new Date(Date.parse(`${key}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
 
 /** Who is signed in, the business they are working in, and what was switched off for them. */
-async function whoAmI(): Promise<Me> {
+export async function whoAmI(): Promise<Me> {
   const { data, error } = await core().rpc('my_context');
   if (error) throw error;
   const ctx = data as unknown as { user_id: string; active_org_id: string | null; orgs: Org[] } | null;
@@ -93,6 +94,8 @@ export default function DailyReportScreen() {
     }, [me, admin, day, saved]),
   );
 
+  const { refresh } = usePending();
+
   async function send() {
     if (!me) return;
     const answers = readAnswers(counts, note);
@@ -105,6 +108,7 @@ export default function DailyReportScreen() {
     if (failed) return setMessage('Your report could not be saved.');
     setSaved({ user_id: me.userId, answers });
     setMessage('Report saved.');
+    refresh();
   }
 
   if (!me) {

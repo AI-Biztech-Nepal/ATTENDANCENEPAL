@@ -37,6 +37,7 @@ import MyCalendarScreen from './src/screens/MyCalendarScreen';
 import MyPayrollScreen from './src/screens/MyPayrollScreen';
 import MyTasksScreen from './src/screens/MyTasksScreen';
 import DailyReportScreen from './src/screens/DailyReportScreen';
+import { PendingProvider, PendingStrip, usePending } from './src/lib/pending';
 import MyProfileScreen from './src/screens/MyProfileScreen';
 import ApprovalsScreen from './src/screens/ApprovalsScreen';
 import MoreScreen from './src/screens/MoreScreen';
@@ -131,17 +132,24 @@ function EmployeeTabBar(props: BottomTabBarProps) {
   const current = state.routes[state.index];
   const lit = EMPLOYEE_HIDDEN_TABS.includes(current.name) ? 'More' : current.name;
   const index = Math.max(0, routes.findIndex(r => r.name === lit));
-  return <BottomTabBar {...props} state={{ ...state, routes, index }} />;
+  return (
+    <View>
+      <PendingStrip onPress={to => props.navigation.navigate(to)} />
+      <BottomTabBar {...props} state={{ ...state, routes, index }} />
+    </View>
+  );
 }
 
 function EmployeeTabNavigator() {
   const insets = useSafeAreaInsets();
+  const pending = usePending();
   return (
     <EmployeeTab.Navigator
       // 'history' so the header's back button (and Android's) returns to
       // the previously visited tab instead of always jumping to Check In.
       backBehavior="history"
       tabBar={props => <EmployeeTabBar {...props} />}
+      screenListeners={{ state: pending.refresh }}
       screenOptions={{
         header: props => <EmployeeHeader {...props} />,
         ...tabBarOptions(insets),
@@ -160,7 +168,7 @@ function EmployeeTabNavigator() {
       <EmployeeTab.Screen
         name="Tasks"
         component={MyTasksScreen}
-        options={{ title: 'My Tasks', tabBarIcon: ({ color, size }) => <TaskIcon size={size} color={color} /> }}
+        options={{ title: 'My Tasks', tabBarIcon: ({ color, size }) => <TaskIcon size={size} color={color} />, tabBarBadge: pending.total || undefined }}
       />
       <EmployeeTab.Screen
         name="KPIs"
@@ -274,8 +282,19 @@ function MoreStackScreen() {
 function AdminTabNavigator() {
   const insets = useSafeAreaInsets();
   const { total: pendingTotal } = usePendingApprovals();
+  const pending = usePending();
   return (
-    <AdminTab.Navigator backBehavior="history" screenOptions={{ headerShown: false, ...tabBarOptions(insets) }}>
+    <AdminTab.Navigator
+      backBehavior="history"
+      screenOptions={{ headerShown: false, ...tabBarOptions(insets) }}
+      screenListeners={{ state: pending.refresh }}
+      tabBar={props => (
+        <View>
+          <PendingStrip onPress={to => props.navigation.navigate('MoreTab', { screen: to, initial: false })} />
+          <BottomTabBar {...props} />
+        </View>
+      )}
+    >
       <AdminTab.Screen
         name="HomeTab"
         component={HomeStackScreen}
@@ -304,7 +323,7 @@ function AdminTabNavigator() {
       <AdminTab.Screen
         name="MoreTab"
         component={MoreStackScreen}
-        options={{ title: 'More', tabBarIcon: ({ color, size }) => <GridIcon size={size} color={color} /> }}
+        options={{ title: 'More', tabBarIcon: ({ color, size }) => <GridIcon size={size} color={color} />, tabBarBadge: pending.total || undefined }}
       />
     </AdminTab.Navigator>
   );
@@ -424,6 +443,7 @@ function AppInner() {
     <View style={styles.webOuter}>
       <View style={styles.webInner}>
         {updateInfo && <UpdateBanner downloadUrl={updateInfo.downloadUrl} />}
+        <PendingProvider>
         <NavigationContainer>
           {!session ? (
             <LoginScreen />
@@ -451,6 +471,7 @@ function AppInner() {
             </EmployeeStack.Navigator>
           )}
         </NavigationContainer>
+        </PendingProvider>
       </View>
     </View>
   );
