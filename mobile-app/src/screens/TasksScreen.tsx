@@ -154,6 +154,9 @@ export default function TasksScreen() {
             </TouchableOpacity>
           ))}
         </ScrollView>
+        <TouchableOpacity accessibilityRole="button" style={[styles.assignBtn, styles.reportsBtn]} onPress={() => navigation.navigate('DailyReport')}>
+          <Text style={[styles.assignBtnText, styles.reportsBtnText]}>Daily</Text>
+        </TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" style={[styles.assignBtn, styles.reportsBtn]} onPress={() => navigation.navigate('TaskReports')}>
           <Text style={[styles.assignBtnText, styles.reportsBtnText]}>Reports</Text>
         </TouchableOpacity>

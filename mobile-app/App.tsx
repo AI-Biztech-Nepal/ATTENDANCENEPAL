@@ -36,6 +36,7 @@ import ShiftsScreen from './src/screens/ShiftsScreen';
 import MyCalendarScreen from './src/screens/MyCalendarScreen';
 import MyPayrollScreen from './src/screens/MyPayrollScreen';
 import MyTasksScreen from './src/screens/MyTasksScreen';
+import DailyReportScreen from './src/screens/DailyReportScreen';
 import MyProfileScreen from './src/screens/MyProfileScreen';
 import ApprovalsScreen from './src/screens/ApprovalsScreen';
 import MoreScreen from './src/screens/MoreScreen';
@@ -77,6 +78,7 @@ export type EmployeeTabParamList = {
   Calendar: undefined;
   Payroll: undefined;
   Tasks: undefined;
+  DailyReport: undefined;
   KPIs: undefined;
   More: undefined;
   // `tab` opens the Profile on that tab (the notification bell sends 'exit'); `at` makes a repeat open count as new.
@@ -119,8 +121,8 @@ function tabBarOptions(insets: { bottom: number }) {
   };
 }
 
-// Payroll and Profile live behind More: they stay registered (the bell opens Profile) but get no slot in the bar.
-const EMPLOYEE_HIDDEN_TABS = ['Payroll', 'Profile'];
+// Payroll and Profile live behind More: they stay registered (the bell opens Profile, My Tasks opens the daily report) but get no slot in the bar.
+const EMPLOYEE_HIDDEN_TABS = ['Payroll', 'Profile', 'DailyReport'];
 
 // The default bar, minus the hidden tabs, with More lit while one of them is open.
 function EmployeeTabBar(props: BottomTabBarProps) {
@@ -180,6 +182,7 @@ function EmployeeTabNavigator() {
           },
         })}
       />
+      <EmployeeTab.Screen name="DailyReport" component={DailyReportScreen} options={{ title: 'Daily Task Report' }} />
       <EmployeeTab.Screen
         name="Payroll"
         component={MyPayrollScreen}
@@ -250,6 +253,7 @@ function MoreStackScreen() {
       <MoreStack.Screen name="Leave" component={LeaveApprovalScreen} options={{ title: 'Leave' }} />
       <MoreStack.Screen name="Tasks" component={TasksScreen} options={{ title: 'Tasks & Rewards' }} />
       <MoreStack.Screen name="TaskReports" component={TaskReportsScreen} options={{ title: 'Task reports' }} />
+      <MoreStack.Screen name="DailyReport" component={DailyReportScreen} options={{ title: 'Daily Task Report' }} />
       <MoreStack.Screen name="Payroll" component={PayrollScreen} options={{ title: 'Payroll' }} />
       <MoreStack.Screen name="PayrollDetail" component={AdminPayrollDetailScreen} options={{ title: 'Payroll Detail' }} />
       <MoreStack.Screen name="Audits" component={AuditsScreen} options={{ title: 'Audits' }} />

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import type { Task, TaskUpdate } from '../types';
 import { colors } from '../theme';
@@ -26,6 +26,7 @@ const when = (t: Task) => `${t.due_date ?? '9999-12-31'}T${t.start_time ?? '99:9
  * Kept in step with admin-web/app/(employee)/my-tasks/page.tsx. */
 export default function MyTasksScreen() {
   const { system } = useCalendarSystem();
+  const navigation = useNavigation<any>();
   const [employeeId, setEmployeeId] = useState<string | null>(null);
   // The tasks as stored. `tasks` (below) is what is shown by the clock.
   const [rawTasks, setRawTasks] = useState<Task[]>([]);
@@ -263,6 +264,9 @@ export default function MyTasksScreen() {
     <>
       <ScrollView style={styles.container} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         {loadError ? <Text style={styles.error}>{loadError}</Text> : null}
+        <TouchableOpacity style={[styles.submitBtn, { marginTop: 0, marginBottom: 16 }]} onPress={() => navigation.navigate('DailyReport')} accessibilityRole="button">
+          <Text style={styles.postText}>Daily Task Report</Text>
+        </TouchableOpacity>
         {overdue.length > 0 && section('Overdue', overdue, 'overdue', '')}
         {section('Working on now', working, 'working', 'Nothing in progress right now.')}
         {section('Upcoming', upcoming, 'upcoming', 'No tasks coming up. When your manager gives you one, you will be told here.')}
